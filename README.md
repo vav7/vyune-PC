@@ -23,3 +23,9 @@ bun run tauri build --no-bundle
 - [ ] Phase 2: Full YouTube Music / InnerTube integration (search, charts, artist/album/playlist browsing, stream resolution)
 - [ ] Phase 3: Fix search responsiveness & artist pages
 - [ ] Phase 4: Polish UI, liquid glass physics, smooth spring animations, full-screen player (`Art` · `Motion` · `MV`)
+
+## Timed lyrics
+
+In the full-screen player, choose **Lyrics source → Open timed TTML file** for the current track (up to 2 MB). Choose Lyrics to open focus mode. Click the cover to reveal controls and return to Artwork. **Use automatic lyrics** clears the session override. Automatic line timings remain line-synced. No word timings are estimated.
+
+The on-demand renderer uses [@uimaxbai/am-lyrics 1.11.2](https://github.com/binimum/am-lyrics) under [MPL-2.0](https://www.mozilla.org/MPL/2.0/). The original TTML is supplied directly to the element. The desktop app uses system fonts on Apple devices and bundled Inter Variable on Windows.

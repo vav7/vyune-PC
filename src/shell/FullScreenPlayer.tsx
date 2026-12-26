@@ -1,176 +1,255 @@
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
+import { Artwork } from '@/components/Artwork';
+import {
+  Favorite,
+  TrackMenu,
+  Transport,
+  Scrubber,
+  VolumeControl,
+  Behavior,
+} from '@/components/PlayerControls';
 import {
   ChevronDown,
-  Heart,
-  MicVocal,
-  Pause,
-  Play,
-  Repeat,
-  Repeat1,
-  Shuffle,
-  SkipBack,
-  SkipForward,
-} from 'lucide-solid';
-import { Artwork } from '@/components/Artwork';
-import { formatRemaining, formatTime, joinArtists } from '@/lib/format';
-import { libraryStore } from '@/store/library';
-import { playerStore } from '@/store/player';
+  Maximize,
+  Minimize,
+  LyricsSymbol,
+  LyricsProviderSymbol,
+  StageViewSymbol,
+  List,
+  Check,
+} from '@/components/symbols/SfIcons';
+import { QueueList } from '@/components/QueueList';
+import { LyricsView, LyricStrip } from './LyricsView';
+import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
-import { LyricsView } from './LyricsView';
-
+import { readTtml } from '@/lib/timedLyrics';
+import { joinArtists } from '@/lib/format';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 export function FullScreenPlayer() {
-  const [showLyrics, setShowLyrics] = createSignal(true);
-  const cur = () => playerStore.current();
+  const [view, setView] = createSignal<'art' | 'lyrics' | 'queue'>('art');
+  const [sources, setSources] = createSignal(false);
+  const [max, setMax] = createSignal(false);
+  const [reveal, setReveal] = createSignal(false);
+  createEffect(() => {
+    if (!uiStore.fullscreen()) {
+      setView('art');
+      setSources(false);
+      setReveal(false);
+    }
+  });
 
-  const progress = () => {
-    const d = playerStore.durationSec();
-    return d > 0 ? Math.max(0, Math.min(1, playerStore.positionSec() / d)) : 0;
+  let ttmlInput!: HTMLInputElement;
+  let fileRevision = 0;
+  createEffect(() => {
+    p.current()?.id;
+    uiStore.fullscreen();
+    fileRevision++;
+    setSources(false);
+  });
+  async function loadLocal(file: File | undefined) {
+    const id = p.current()?.id;
+    if (!file || !id) return;
+    if (file.size > 2_000_000) {
+      uiStore.showToast('Lyric file is too large');
+      return;
+    }
+    const ticket = ++fileRevision;
+    try {
+      const xml = await file.text();
+      if (ticket !== fileRevision) return;
+      const payload = readTtml(xml);
+      if (!payload) {
+        uiStore.showToast('Invalid timed TTML file');
+        return;
+      }
+      p.useLocalLyrics(id, payload);
+      setSources(false);
+    } catch {
+      if (ticket === fileRevision) uiStore.showToast('Could not read lyric file');
+    }
+  }
+  const close = () => {
+    setView('art');
+    setSources(false);
+    setReveal(false);
+    uiStore.setFullscreen(false);
   };
-
-  const onSeek = (e: MouseEvent) => {
-    const d = playerStore.durationSec();
-    if (d <= 0) return;
-    const rect = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    void playerStore.seek(frac * d);
-  };
-
+  async function nativeFullscreen() {
+    try {
+      const w = getCurrentWindow();
+      if (max()) await w.unmaximize();
+      else await w.maximize();
+      setMax((v) => !v);
+    } catch {}
+  }
   return (
-    <Show when={uiStore.fullscreen() && cur()}>
-      {(track) => {
-        const liked = () => libraryStore.isFavorite(track().id);
-        return (
-          <div class="vy-fs-enter fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#07060a]">
-            {/* Clean non-grainy drifting cover-art mesh */}
-            <div class="vy-ambient-bg" aria-hidden="true">
-              <div class="vy-orb vy-orb-a" style={{ opacity: '0.58' }} />
-              <div class="vy-orb vy-orb-b" style={{ opacity: '0.42' }} />
-              <div class="vy-orb vy-orb-c" style={{ opacity: '0.18' }} />
-              <div class="vy-ambient-scrim" />
-            </div>
-
-            {/* Top bar */}
-            <div class="relative z-10 flex h-14 shrink-0 items-center justify-between px-6">
-              <button
-                type="button"
-                aria-label="Exit full screen player"
-                class="vy-icon-btn bg-white/[0.08]"
-                onClick={() => uiStore.setFullscreen(false)}
-              >
-                <ChevronDown size={20} />
-              </button>
-              <button
-                type="button"
-                aria-label="Toggle lyrics"
-                aria-pressed={showLyrics()}
-                class="vy-icon-btn bg-white/[0.08]"
-                onClick={() => setShowLyrics((v) => !v)}
-              >
-                <MicVocal size={16} />
-              </button>
-            </div>
-
-            {/* Stage */}
-            <div
-              class={`vy-fs-grid relative z-10 mx-auto grid min-h-0 w-full max-w-[1160px] flex-1 items-center gap-12 px-10 pb-10 ${
-                showLyrics() ? 'grid-cols-[minmax(300px,420px)_minmax(0,1fr)]' : 'grid-cols-1 place-items-center'
-              }`}
+    <Show when={uiStore.fullscreen() && p.current()}>
+      {(track) => (
+        <div class="pc-stage" data-view={view()} data-reveal={reveal()}>
+          <div class="pc-stage-tools">
+            <button
+              class="pc-icon pc-control-glass"
+              aria-label="Exit full screen player"
+              onClick={close}
             >
-              {/* Artwork + controls column */}
-              <div class="flex w-full max-w-[400px] flex-col gap-6">
-                <div
-                  data-playing={playerStore.playing() ? 'true' : 'false'}
-                  class="vy-fs-art overflow-hidden rounded-[16px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)]"
-                >
-                  <Artwork src={track().thumb} alt={track().title} class="aspect-square w-full rounded-[16px]" priority />
-                </div>
-
-                <div class="flex items-center justify-between gap-4">
-                  <div class="min-w-0">
-                    <h2 class="truncate text-[22px] font-bold tracking-[-0.02em] text-white">{track().title}</h2>
-                    <p class="truncate text-[14.5px] text-white/60">{joinArtists(track().artists)}</p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={liked() ? 'Remove from favorites' : 'Add to favorites'}
-                    aria-pressed={liked()}
-                    class={`vy-icon-btn ${liked() ? '!text-[#ff4f62]' : ''}`}
-                    onClick={() => void libraryStore.toggleFavorite(track())}
-                  >
-                    <Heart size={20} fill={liked() ? 'currentColor' : 'none'} />
-                  </button>
-                </div>
-
-                {/* Scrubber */}
-                <div>
-                  <div
-                    role="slider"
-                    tabIndex={0}
-                    aria-label="Seek position"
-                    onClick={onSeek}
-                    class="flex h-4 cursor-pointer items-center"
-                  >
-                    <div class="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
-                      <div class="h-full rounded-full bg-white" style={{ width: `${progress() * 100}%` }} />
+              <ChevronDown size={22} />
+            </button>
+            <button
+              class="pc-icon pc-control-glass"
+              aria-label="Maximize or restore player"
+              onClick={() => void nativeFullscreen()}
+            >
+              <Show when={max()} fallback={<Maximize size={21} />}>
+                <Minimize size={21} />
+              </Show>
+            </button>
+          </div>
+          <input
+            ref={ttmlInput}
+            type="file"
+            accept=".ttml,.xml,application/ttml+xml"
+            hidden
+            onChange={(e) => {
+              void loadLocal(e.currentTarget.files?.[0]);
+              e.currentTarget.value = '';
+            }}
+          />
+          <div class="pc-stage-layout">
+            <div class="pc-stage-left">
+              <button
+                class="pc-cover-button"
+                aria-label={view() === 'lyrics' ? 'Show player controls' : 'Album artwork'}
+                onClick={() => {
+                  if (view() === 'lyrics') setReveal((v) => !v);
+                }}
+              >
+                <Artwork src={track().thumb} alt={track().title} class="pc-stage-art" priority />
+              </button>
+              <Show when={view() !== 'lyrics' || reveal()}>
+                <div class="pc-stage-lyric-tools">
+                  <div class="pc-capsule pc-control-glass">
+                    <button
+                      aria-label="Lyrics"
+                      aria-pressed={view() === 'lyrics'}
+                      onClick={() => {
+                        setView((v) => (v === 'lyrics' ? 'art' : 'lyrics'));
+                        setReveal(false);
+                      }}
+                    >
+                      <LyricsSymbol size={24} active={view() === 'lyrics'} />
+                    </button>
+                    <div
+                      class="pc-menu-anchor"
+                      onFocusOut={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) setSources(false);
+                      }}
+                    >
+                      <button
+                        aria-label="Lyrics source"
+                        aria-expanded={sources()}
+                        onClick={() => setSources((v) => !v)}
+                      >
+                        <LyricsProviderSymbol size={24} />
+                      </button>
+                      <Show when={sources()}>
+                        <div class="pc-source-menu pc-reading-glass">
+                          <strong>Lyrics source</strong>
+                          <p>
+                            <Check size={18} /> {p.lyrics()?.source || 'Automatic'}
+                          </p>
+                          <button class="pc-lyric-source-action" onClick={() => ttmlInput.click()}>
+                            Open timed TTML file
+                          </button>
+                          <Show when={p.localActive()}>
+                            <button
+                              class="pc-lyric-source-action"
+                              onClick={() => {
+                                fileRevision++;
+                                p.clearLocalLyrics();
+                                setSources(false);
+                              }}
+                            >
+                              Use automatic lyrics
+                            </button>
+                          </Show>
+                        </div>
+                      </Show>
                     </div>
                   </div>
-                  <div class="mt-1 flex justify-between text-[11.5px] tabular-nums text-white/50">
-                    <span>{formatTime(playerStore.positionSec())}</span>
-                    <span>{formatRemaining(playerStore.positionSec(), playerStore.durationSec())}</span>
-                  </div>
-                </div>
-
-                {/* Transport */}
-                <div class="flex items-center justify-center gap-4">
-                  <button
-                    type="button"
-                    aria-label="Shuffle"
-                    aria-pressed={playerStore.shuffle()}
-                    class="vy-icon-btn"
-                    onClick={() => playerStore.toggleShuffle()}
-                  >
-                    <Shuffle size={18} />
-                  </button>
-                  <button type="button" aria-label="Previous" class="vy-icon-btn !h-12 !w-12" onClick={() => void playerStore.prev()}>
-                    <SkipBack size={26} fill="currentColor" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={playerStore.playing() ? 'Pause' : 'Play'}
-                    class="grid size-16 place-items-center rounded-full bg-white text-[#0c0c0e] shadow-xl transition-transform hover:scale-105 active:scale-95"
-                    onClick={() => void playerStore.toggle()}
-                  >
-                    <Show when={playerStore.playing()} fallback={<Play size={28} fill="currentColor" class="translate-x-[2px]" />}>
-                      <Pause size={28} fill="currentColor" />
-                    </Show>
-                  </button>
-                  <button type="button" aria-label="Next" class="vy-icon-btn !h-12 !w-12" onClick={() => void playerStore.next(false)}>
-                    <SkipForward size={26} fill="currentColor" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Repeat"
-                    aria-pressed={playerStore.repeat() !== 0}
-                    class="vy-icon-btn"
-                    onClick={() => playerStore.cycleRepeat()}
-                  >
-                    <Show when={playerStore.repeat() === 2} fallback={<Repeat size={18} />}>
-                      <Repeat1 size={18} />
-                    </Show>
-                  </button>
-                </div>
-              </div>
-
-              {/* Lyrics column */}
-              <Show when={showLyrics()}>
-                <div class="h-full min-h-0 overflow-hidden">
-                  <LyricsView large />
+                  <small>{p.lyrics()?.source || 'Automatic'}</small>
                 </div>
               </Show>
             </div>
+            <Show
+              when={view() === 'lyrics'}
+              fallback={
+                <div class="pc-stage-right">
+                  <Show
+                    when={view() === 'queue'}
+                    fallback={
+                      <>
+                        <div class="pc-capsule pc-control-glass pc-mode">
+                          <button aria-pressed="true" onClick={() => setView('art')}>
+                            <StageViewSymbol mode="Art" active /> Artwork
+                          </button>
+                          <button disabled title="Desktop video capability is not available">
+                            <StageViewSymbol mode="MV" active={false} /> Video
+                          </button>
+                        </div>
+                        <div class="pc-stage-title">
+                          <div>
+                            <h1>{track().title}</h1>
+                            <p>{joinArtists(track().artists)}</p>
+                          </div>
+                          <div class="pc-title-actions">
+                            <Favorite />
+                            <TrackMenu />
+                          </div>
+                        </div>
+                        <LyricStrip />
+                      </>
+                    }
+                  >
+                    <QueueList />
+                  </Show>
+                  <Scrubber />
+                  <Transport />
+                  <VolumeControl />
+                  <div class="pc-stage-footer">
+                    <Behavior />
+                    <button
+                      class="pc-capsule pc-control-glass pc-next-btn"
+                      aria-pressed={view() === 'queue'}
+                      onClick={() => setView((v) => (v === 'queue' ? 'art' : 'queue'))}
+                    >
+                      <List size={22} /> <span>{view() === 'queue' ? 'Artwork' : 'Up Next'}</span>
+                    </button>
+                  </div>
+                </div>
+              }
+            >
+              <div class="pc-focus-lyrics">
+                <LyricsView large />
+                <Show when={reveal()}>
+                  <div class="pc-revealed-controls pc-reading-glass">
+                    <button
+                      class="pc-text-action"
+                      onClick={() => {
+                        setView('art');
+                        setReveal(false);
+                      }}
+                    >
+                      Artwork
+                    </button>
+                    <Transport compact />
+                    <Scrubber />
+                  </div>
+                </Show>
+              </div>
+            </Show>
           </div>
-        );
-      }}
+        </div>
+      )}
     </Show>
   );
 }

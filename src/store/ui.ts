@@ -33,4 +33,8 @@ export const uiStore = {
   setPaletteOpen,
   toast,
   showToast,
+  clearToast: () => {
+    window.clearTimeout(toastTimer);
+    setToast(null);
+  },
 };

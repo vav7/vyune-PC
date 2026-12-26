@@ -76,6 +76,7 @@ async fn fetch_lrclib(
                     synced: true,
                     lines,
                     plain: json["plainLyrics"].as_str().map(|s| s.to_string()),
+                    ttml: None,
                 });
             }
         }
@@ -85,6 +86,7 @@ async fn fetch_lrclib(
                 synced: false,
                 lines: vec![],
                 plain: Some(plain.to_string()),
+                ttml: None,
             });
         }
     }
@@ -124,6 +126,7 @@ async fn fetch_lrclib(
                 synced: true,
                 lines,
                 plain: best["plainLyrics"].as_str().map(|s| s.to_string()),
+                ttml: None,
             });
         }
     }
@@ -135,6 +138,7 @@ async fn fetch_lrclib(
             synced: false,
             lines: vec![],
             plain: Some(plain.to_string()),
+            ttml: None,
         })
 }
 
@@ -173,6 +177,7 @@ async fn fetch_netease(client: &Client, title: &str, artist: &str) -> Option<Lyr
         synced: true,
         lines,
         plain: None,
+        ttml: None,
     })
 }
 

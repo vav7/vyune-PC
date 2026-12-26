@@ -1,8 +1,9 @@
-import { createResource, createSignal, For, Show } from 'solid-js';
+import { createEffect, createResource, createSignal, onCleanup, For, Show } from 'solid-js';
 import { useParams, useSearchParams } from '@solidjs/router';
-import { Play, Shuffle } from 'lucide-solid';
+import { Play, Shuffle } from '@/components/symbols/SfIcons';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
+import { appearance } from '@/store/appearance';
 import { api } from '@/lib/api';
 import { playerStore } from '@/store/player';
 
@@ -16,6 +17,8 @@ export default function ArtistPage() {
     (p) => api.getArtist(p.id, p.name || undefined),
   );
 
+  createEffect(() => appearance.setArtistArt(artist()?.banner || artist()?.thumb || null));
+  onCleanup(() => appearance.setArtistArt(null));
   return (
     <div class="flex flex-col gap-8 pb-28">
       <Show
@@ -34,16 +37,16 @@ export default function ArtistPage() {
         {(data) => (
           <>
             {/* Apple Music–inspired wide hero banner */}
-            <header class="relative flex min-h-[320px] items-end overflow-hidden px-7 pb-7">
+            <header class="pc-artist-banner relative flex items-end overflow-hidden px-7 pb-7">
               <Show when={data().banner || data().thumb}>
                 <img
                   src={(data().banner || data().thumb)!}
                   alt={data().name}
-                  class="absolute inset-0 size-full object-cover object-top opacity-75"
+                  class="pc-artist-cover-source absolute inset-0 size-full object-cover object-top"
                   referrerPolicy="no-referrer"
                 />
               </Show>
-              <div class="absolute inset-0 bg-gradient-to-t from-[#09090b] via-[#09090b]/45 to-black/15" />
+              <div class="pc-artist-hero-shade absolute inset-0" />
 
               <div class="relative z-10 flex w-full flex-wrap items-end justify-between gap-4">
                 <div class="min-w-0">
@@ -103,9 +106,7 @@ export default function ArtistPage() {
                 <section class="flex flex-col gap-3">
                   <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Albums</h2>
                   <div class="vy-shelf-row">
-                    <For each={data().albums}>
-                      {(item) => <MediaCard item={item} />}
-                    </For>
+                    <For each={data().albums}>{(item) => <MediaCard item={item} />}</For>
                   </div>
                 </section>
               </Show>
@@ -115,9 +116,7 @@ export default function ArtistPage() {
                 <section class="flex flex-col gap-3">
                   <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Singles & EPs</h2>
                   <div class="vy-shelf-row">
-                    <For each={data().singles}>
-                      {(item) => <MediaCard item={item} />}
-                    </For>
+                    <For each={data().singles}>{(item) => <MediaCard item={item} />}</For>
                   </div>
                 </section>
               </Show>
@@ -138,7 +137,9 @@ export default function ArtistPage() {
               <Show when={data().description}>
                 <section class="max-w-[740px] rounded-[14px] border border-white/10 bg-white/[0.04] p-5">
                   <h2 class="mb-2 text-[17px] font-bold text-white">About {data().name}</h2>
-                  <p class={`text-[13.5px] leading-relaxed text-white/68 ${showFullBio() ? '' : 'line-clamp-3'}`}>
+                  <p
+                    class={`text-[13.5px] leading-relaxed text-white/68 ${showFullBio() ? '' : 'line-clamp-3'}`}
+                  >
                     {data().description}
                   </p>
                   <button

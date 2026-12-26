@@ -1,0 +1,112 @@
+.vy-frame {
+  position: relative;
+  z-index: 2;
+  padding: 0;
+  gap: 0;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0;
+  transition: none;
+}
+.vy-frame[data-stage='true'] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.vy-frame[data-panel='open'] {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--panel-w);
+}
+.vy-frame[data-sidebar='hidden'] {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+}
+.vy-frame[data-sidebar='hidden'][data-panel='open'] {
+  grid-template-columns: 0 minmax(0, 1fr) var(--panel-w);
+}
+.pc-sidebar {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 12px 16px;
+  background: rgb(16 17 20 / 0.44);
+  border-right: 1px solid #ffffff12;
+  min-width: 0;
+  color: var(--vy-ink);
+}
+.pc-brand {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 0 12px 28px;
+  height: 33px;
+  font-size: 25px;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+  user-select: none;
+}
+.pc-brand svg {
+  width: 26px;
+  height: 26px;
+  color: var(--vy-accent);
+}
+.pc-sidebar nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+.pc-nav-item {
+  height: 43px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--vy-ink);
+  text-decoration: none;
+  font-size: 15px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.pc-nav-item:hover {
+  background: #ffffff09;
+}
+.pc-nav-item[aria-current='page'] {
+  background: linear-gradient(120deg, #ff416529, #ffffff0c);
+  border-color: #ffffff15;
+}
+.pc-nav-item[aria-current='page'] svg {
+  color: var(--vy-accent);
+}
+.pc-nav-item[aria-current='page'] svg[data-vy-symbol='home'] path,
+.pc-nav-item[aria-current='page'] svg[data-vy-symbol='grid'] rect {
+  fill: currentColor;
+}
+.pc-settings-button {
+  margin-top: auto;
+  border-top: 1px solid var(--vy-line);
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 22px 12px 4px;
+  text-align: left;
+  color: var(--vy-soft);
+  font-size: 14px;
+}
+.pc-native-titlebar {
+  height: 29px;
+  color: var(--vy-soft);
+  user-select: none;
+}
+.pc-main-pane {
+  min-width: 0;
+  min-height: 0;
+  background: transparent;
+  position: relative;
+}
+.pc-page-content {
+  padding-bottom: 80px;
+}
+.vy-scroll {
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}

@@ -1,18 +1,14 @@
 import { For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import { Heart, Pause, Play, Plus } from 'lucide-solid';
+import { Plus } from 'lucide-solid';
+import { Star, Play, TransportSymbol } from './symbols/SfIcons';
 import { Artwork } from './Artwork';
 import { formatTime } from '@/lib/format';
 import type { Track } from '@/lib/types';
 import { playerStore } from '@/store/player';
 import { libraryStore } from '@/store/library';
 
-export function TrackRow(props: {
-  track: Track;
-  index?: number;
-  queue?: Track[];
-  showAlbum?: boolean;
-}) {
+export function TrackRow(props: { track: Track; index?: number; queue?: Track[]; showAlbum?: boolean }) {
   const isActive = () => playerStore.current()?.id === props.track.id;
   const isPlaying = () => isActive() && playerStore.playing();
   const liked = () => libraryStore.isFavorite(props.track.id);
@@ -33,15 +29,13 @@ export function TrackRow(props: {
     return `/artist/search?name=${encodeURIComponent(artist)}`;
   };
 
-  const onHoverStart = () => {
-    playerStore.prefetchTrack(props.track);
-  };
-
   return (
     <div
-      onPointerEnter={onHoverStart}
+      onPointerEnter={() => playerStore.prefetchTrack(props.track)}
       class={`vy-track-row group grid h-[58px] items-center gap-3.5 rounded-[10px] px-3 transition-colors duration-150 hover:bg-white/[0.075] ${
-        props.showAlbum ? 'grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_auto_auto_44px]' : 'grid-cols-[auto_minmax(0,1fr)_auto_auto_44px]'
+        props.showAlbum
+          ? 'grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_auto_auto_44px]'
+          : 'grid-cols-[auto_minmax(0,1fr)_auto_auto_44px]'
       } ${isActive() ? 'bg-white/[0.09]' : ''}`}
     >
       <button
@@ -53,7 +47,9 @@ export function TrackRow(props: {
         <Artwork src={props.track.thumb} alt={props.track.title} size={40} class="rounded-[5px]" />
         <span
           class={`absolute inset-0 grid place-items-center rounded-[5px] bg-black/55 text-white transition-opacity ${
-            isActive() ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
+            isActive()
+              ? 'opacity-100'
+              : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
         >
           <Show
@@ -65,7 +61,9 @@ export function TrackRow(props: {
               <span class="vy-eq-bar" />
               <span class="vy-eq-bar" />
             </span>
-            <Pause size={15} fill="currentColor" class="hidden group-hover:block" />
+            <span class="hidden group-hover:block size-4">
+              <TransportSymbol name="pause" />
+            </span>
           </Show>
         </span>
       </button>
@@ -80,7 +78,9 @@ export function TrackRow(props: {
         >
           <span class="truncate">{props.track.title}</span>
           <Show when={props.track.explicit}>
-            <span class="shrink-0 rounded-[3px] bg-white/15 px-1 text-[9px] font-bold text-white/75">E</span>
+            <span class="shrink-0 rounded-[3px] bg-white/15 px-1 text-[9px] font-bold text-white/75">
+              E
+            </span>
           </Show>
         </button>
         <div class="flex w-full items-center gap-1 truncate text-[12px] text-white/55">
@@ -121,19 +121,19 @@ export function TrackRow(props: {
         type="button"
         aria-label={liked() ? 'Remove from favorites' : 'Add to favorites'}
         aria-pressed={liked()}
-        class={`vy-icon-btn !h-8 !w-8 ${liked() ? '!text-[#ff4f62]' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}
+        class={`vy-icon-btn !h-8 !w-8 ${liked() ? '!text-[#ff4f62]' : 'opacity-70 group-hover:opacity-100 focus-visible:opacity-100'}`}
         onClick={(e) => {
           e.stopPropagation();
           void libraryStore.toggleFavorite(props.track);
         }}
       >
-        <Heart size={14} fill={liked() ? 'currentColor' : 'none'} />
+        <Star size={18} selected={liked()} />
       </button>
 
       <button
         type="button"
         aria-label={`Add ${props.track.title} to queue`}
-        class="vy-icon-btn !h-8 !w-8 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        class="vy-icon-btn !h-8 !w-8 opacity-70 group-hover:opacity-100 focus-visible:opacity-100"
         onClick={(e) => {
           e.stopPropagation();
           playerStore.addToQueue(props.track);
@@ -142,7 +142,9 @@ export function TrackRow(props: {
         <Plus size={15} />
       </button>
 
-      <span class="text-right text-[12px] tabular-nums text-white/45">{formatTime(props.track.duration)}</span>
+      <span class="text-right text-[12px] tabular-nums text-white/45">
+        {formatTime(props.track.duration)}
+      </span>
     </div>
   );
 }

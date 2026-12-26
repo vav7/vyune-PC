@@ -70,7 +70,10 @@ fn second_host(url: &str) -> Option<String> {
     let mn = param("mn")?.replace("%2C", ",").replace("%2c", ",");
     let cluster = mn.split(',').nth(1)?;
     let server = param("fvip")?;
-    if !cluster.starts_with("sn-") || server.is_empty() || !server.chars().all(|c| c.is_ascii_digit()) {
+    if !cluster.starts_with("sn-")
+        || server.is_empty()
+        || !server.chars().all(|c| c.is_ascii_digit())
+    {
         return None;
     }
     let next = format!("rr{server}---{cluster}.googlevideo.com");
@@ -215,7 +218,9 @@ impl Read for BlockReader {
             .lock()
             .map_err(|_| io::Error::new(io::ErrorKind::Other, "lock poisoned"))?;
         g.want = idx;
-        while g.blocks.get(idx).and_then(|b| b.as_ref()).is_none() && !g.aborted && g.error.is_none()
+        while g.blocks.get(idx).and_then(|b| b.as_ref()).is_none()
+            && !g.aborted
+            && g.error.is_none()
         {
             let (ng, _) = self
                 .buf
@@ -279,8 +284,16 @@ async fn probe_content_length(client: &Client, url: &str, ua: &str) -> Option<u6
         .send()
         .await
         .ok()?;
-    if let Some(cr) = res.headers().get("content-range").and_then(|v| v.to_str().ok()) {
-        if let Some(tot) = cr.rsplit('/').next().and_then(|s| s.trim().parse::<u64>().ok()) {
+    if let Some(cr) = res
+        .headers()
+        .get("content-range")
+        .and_then(|v| v.to_str().ok())
+    {
+        if let Some(tot) = cr
+            .rsplit('/')
+            .next()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+        {
             return Some(tot);
         }
     }
@@ -565,6 +578,7 @@ fn open_warm_output(
                         let l = l_raw * vol;
                         let r = r_raw * vol;
                         had_audio = true;
+                        frames += 1;
                         if dst_channels >= 2 {
                             frame[0] = l;
                             frame[1] = r;
@@ -579,7 +593,6 @@ fn open_warm_output(
                             *s = 0.0;
                         }
                     }
-                    frames += 1;
                 }
                 if had_audio {
                     played_frames.fetch_add(frames, Ordering::Relaxed);
@@ -607,9 +620,13 @@ fn open_warm_output(
                         let l = (l_raw * vol).clamp(-1.0, 1.0);
                         let r = (r_raw * vol).clamp(-1.0, 1.0);
                         had_audio = true;
+                        frames += 1;
                         if dst_channels >= 2 {
                             frame[0] = (l * i16::MAX as f32) as i16;
                             frame[1] = (r * i16::MAX as f32) as i16;
+                            for extra in &mut frame[2..] {
+                                *extra = 0;
+                            }
                         } else if dst_channels == 1 {
                             frame[0] = ((l + r) * 0.5 * i16::MAX as f32) as i16;
                         }
@@ -618,7 +635,6 @@ fn open_warm_output(
                             *s = 0;
                         }
                     }
-                    frames += 1;
                 }
                 if had_audio {
                     played_frames.fetch_add(frames, Ordering::Relaxed);
@@ -756,9 +772,9 @@ fn audio_supervisor(
                 });
             }
             Ok(ControlMsg::Pause) => {
-                paused.store(true, Ordering::SeqCst);
                 if let Ok(mut s) = state.lock() {
-                    if s.status == "playing" {
+                    paused.store(true, Ordering::SeqCst);
+                    if s.status == "playing" || s.status == "loading" {
                         s.status = "paused".to_string();
                     }
                 }
@@ -768,7 +784,11 @@ fn audio_supervisor(
                 paused.store(false, Ordering::SeqCst);
                 if let Ok(mut s) = state.lock() {
                     if s.status == "paused" {
-                        s.status = "playing".to_string();
+                        s.status = if played_frames.load(Ordering::Acquire) > 0 {
+                            "playing".to_string()
+                        } else {
+                            "loading".to_string()
+                        };
                     }
                 }
                 emit_state(&app, &state);
@@ -808,6 +828,12 @@ fn audio_supervisor(
                         let pos = a.position_ms.load(Ordering::Relaxed) as f64 / 1000.0;
                         let mut should_emit = false;
                         if let Ok(mut s) = state.lock() {
+                            if s.track_id.as_deref() == Some(&a.track_id)
+                                && s.status == "loading"
+                                && played_frames.load(Ordering::Acquire) > 0
+                            {
+                                s.status = "playing".to_string();
+                            }
                             if s.status == "playing" && s.track_id.as_deref() == Some(&a.track_id) {
                                 s.position_sec = pos;
                                 if s.duration_sec <= 0.0 && a.duration_sec > 0.0 {
@@ -999,6 +1025,9 @@ fn decode_single_job(
         }
         thread::sleep(Duration::from_millis(1));
     }
+    if job.stop_flag.load(Ordering::Acquire) {
+        return;
+    }
     clear_ring.store(false, Ordering::SeqCst);
     played_frames.store(0, Ordering::Relaxed);
     job.position_ms.store(0, Ordering::Relaxed);
@@ -1006,7 +1035,7 @@ fn decode_single_job(
     if !job.stop_flag.load(Ordering::Relaxed) {
         if let Ok(mut s) = state.lock() {
             if s.track_id.as_deref() == Some(&job.track_id) {
-                s.status = "playing".to_string();
+                // Keep the user intent set by Load, Pause or Resume during startup.
                 s.duration_sec = duration_sec;
                 s.position_sec = 0.0;
             }
@@ -1045,7 +1074,8 @@ fn decode_single_job(
                 paused.store(true, Ordering::SeqCst);
                 clear_ring.store(true, Ordering::SeqCst);
                 let sw = Instant::now();
-                while clear_ring.load(Ordering::Acquire) && sw.elapsed() < Duration::from_millis(60) {
+                while clear_ring.load(Ordering::Acquire) && sw.elapsed() < Duration::from_millis(60)
+                {
                     thread::sleep(Duration::from_millis(2));
                 }
                 clear_ring.store(false, Ordering::SeqCst);
@@ -1068,7 +1098,10 @@ fn decode_single_job(
                 decoder.reset();
                 continue;
             }
-            Err(_) => break,
+            Err(e) => {
+                fail(format!("Media read failed: {e}"));
+                return;
+            }
         };
 
         if packet.track_id() != audio_track_id {
@@ -1078,7 +1111,10 @@ fn decode_single_job(
         let decoded = match decoder.decode(&packet) {
             Ok(d) => d,
             Err(SymphoniaError::DecodeError(_)) => continue,
-            Err(_) => break,
+            Err(e) => {
+                fail(format!("Media decode failed: {e}"));
+                return;
+            }
         };
 
         let spec = *decoded.spec();
@@ -1137,16 +1173,17 @@ fn decode_single_job(
         if frac_pos < 0.0 {
             frac_pos = 0.0;
         }
-        // Unpause hardware output right after the very first decoded frame is safely queued at 0:00.000
-        // (only if playback is still in "playing" state — respects pauses made during load/seek)
-        if !started_output && !job.stop_flag.load(Ordering::Relaxed) {
+        // Release the startup gate only after queuing PCM. The supervisor
+        // reports playing once the device has consumed the first frames.
+        if !started_output {
             started_output = true;
-            let should_play = state
-                .lock()
-                .map(|s| s.track_id.as_deref() == Some(&job.track_id) && s.status == "playing")
-                .unwrap_or(false);
-            if should_play {
-                paused.store(false, Ordering::SeqCst);
+            if let Ok(s) = state.lock() {
+                if !job.stop_flag.load(Ordering::Acquire)
+                    && s.track_id.as_deref() == Some(&job.track_id)
+                    && matches!(s.status.as_str(), "loading" | "playing")
+                {
+                    paused.store(false, Ordering::SeqCst);
+                }
             }
         }
     }

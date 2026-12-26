@@ -1,5 +1,5 @@
 import { For, Show } from 'solid-js';
-import { Heart, Play } from 'lucide-solid';
+import { Play } from '@/components/symbols/SfIcons';
 import { TrackRow } from '@/components/TrackRow';
 import { libraryStore } from '@/store/library';
 import { playerStore } from '@/store/player';
@@ -8,17 +8,9 @@ export default function FavoritesPage() {
   const favs = () => libraryStore.favorites();
 
   return (
-    <div class="flex flex-col gap-6 px-6 pt-3 pb-28">
+    <div class="pc-catalog">
       <div class="flex items-end justify-between gap-4">
-        <div class="flex items-center gap-4">
-          <div class="grid size-16 place-items-center rounded-[14px] bg-gradient-to-br from-[#c11b2e] to-[#6d0d18] shadow-lg">
-            <Heart size={28} fill="white" class="text-white" />
-          </div>
-          <div>
-            <h1 class="text-[28px] font-bold tracking-[-0.03em] text-white">Favorite Songs</h1>
-            <p class="text-[13px] text-white/55">{favs().length} saved locally in SQLite</p>
-          </div>
-        </div>
+        <h1>Favorites</h1>
         <Show when={favs().length > 0}>
           <button
             type="button"
@@ -35,14 +27,12 @@ export default function FavoritesPage() {
         when={favs().length > 0}
         fallback={
           <div class="grid h-64 place-items-center text-center text-[13.5px] text-white/50">
-            Songs you heart will appear here instantly — stored offline in SQLite.
+            Favorite a song to save it here.
           </div>
         }
       >
         <div class="flex flex-col gap-0.5">
-          <For each={favs()}>
-            {(track) => <TrackRow track={track} queue={favs()} showAlbum />}
-          </For>
+          <For each={favs()}>{(track) => <TrackRow track={track} queue={favs()} showAlbum />}</For>
         </div>
       </Show>
     </div>

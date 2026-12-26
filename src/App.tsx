@@ -1,5 +1,5 @@
-import { createEffect, onCleanup, onMount, Show } from 'solid-js';
-import { Route, Router, useLocation, type RouteSectionProps } from '@solidjs/router';
+import { onCleanup, onMount, Show } from 'solid-js';
+import { Route, Router, type RouteSectionProps } from '@solidjs/router';
 import { ChevronLeft, ChevronRight, PanelLeft } from 'lucide-solid';
 import { AppBackground } from '@/components/AppBackground';
 import { CommandPalette } from '@/components/CommandPalette';
@@ -11,6 +11,7 @@ import { Sidebar } from '@/shell/Sidebar';
 import { libraryStore } from '@/store/library';
 import { playerStore } from '@/store/player';
 import { uiStore } from '@/store/ui';
+import { initAppearance } from '@/store/appearance';
 
 import HomePage from '@/pages/HomePage';
 import SearchPage from '@/pages/SearchPage';
@@ -23,24 +24,21 @@ import PlaylistPage from '@/pages/PlaylistPage';
 import SettingsPage from '@/pages/SettingsPage';
 
 function Shell(props: RouteSectionProps) {
-  const location = useLocation();
-  let pageWrap!: HTMLDivElement;
-
-  createEffect(() => {
-    void location.pathname;
-    if (!pageWrap) return;
-    pageWrap.classList.remove('vy-page-enter');
-    void pageWrap.offsetWidth;
-    pageWrap.classList.add('vy-page-enter');
-  });
-
+  initAppearance();
   onMount(() => {
     playerStore.initListeners();
     void libraryStore.load();
 
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      const typing =
+        target &&
+        (target.closest('input,textarea,button,select,a,[role=slider],[role=menuitem]') ||
+          target.isContentEditable);
+      if (e.key === 'Escape' && uiStore.fullscreen()) {
+        uiStore.setFullscreen(false);
+        return;
+      }
       if (typing) return;
 
       if (e.code === 'Space') {
@@ -67,7 +65,9 @@ function Shell(props: RouteSectionProps) {
     <>
       <AppBackground />
       <div
+        inert={uiStore.fullscreen()}
         class="vy-frame"
+        data-stage={uiStore.fullscreen()}
         data-panel={uiStore.sidePanel() ? 'open' : 'closed'}
         data-sidebar={uiStore.sidebarHidden() ? 'hidden' : 'shown'}
       >
@@ -79,9 +79,12 @@ function Shell(props: RouteSectionProps) {
         </div>
 
         {/* Center main scrolling pane */}
-        <div class="vy-main-pane flex h-full min-h-0 flex-col">
+        <div class="pc-main-pane flex h-full min-h-0 flex-col">
           {/* Custom frameless window titlebar with Back / Forward nav */}
-          <div data-tauri-drag-region class="flex h-[42px] shrink-0 items-center justify-between px-3">
+          <div
+            data-tauri-drag-region
+            class="pc-native-titlebar flex shrink-0 items-center justify-between px-3"
+          >
             <div class="no-drag flex items-center gap-1">
               <button
                 type="button"
@@ -111,7 +114,7 @@ function Shell(props: RouteSectionProps) {
             <WindowControls />
           </div>
           <main class="vy-scroll min-h-0 flex-1">
-            <div ref={pageWrap} class="vy-page-enter min-h-full">{props.children}</div>
+            <div class="pc-page-content min-h-full">{props.children}</div>
           </main>
         </div>
 
@@ -126,7 +129,12 @@ function Shell(props: RouteSectionProps) {
       </Show>
       <FullScreenPlayer />
       <CommandPalette />
-      <div class="vy-toast" data-show={uiStore.toast() ? 'true' : 'false'} role="status" aria-live="polite">
+      <div
+        class="vy-toast"
+        data-show={uiStore.toast() ? 'true' : 'false'}
+        role="status"
+        aria-live="polite"
+      >
         {uiStore.toast() ?? ''}
       </div>
     </>
@@ -138,7 +146,7 @@ export default function App() {
     <Router root={Shell}>
       <Route path="/" component={HomePage} />
       <Route path="/search" component={SearchPage} />
-      <Route path="/browse" component={BrowsePage} />
+      <Route path="/browse" component={() => <BrowsePage />} />
       <Route path="/favorites" component={FavoritesPage} />
       <Route path="/queue" component={QueuePage} />
       <Route path="/album/:id" component={AlbumPage} />

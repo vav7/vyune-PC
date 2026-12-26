@@ -1,21 +1,41 @@
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { api } from '@/lib/api';
-import { extractDominantColor } from '@/lib/color';
+import { readTtml } from '@/lib/timedLyrics';
 import type { LyricsPayload, Track } from '@/lib/types';
 import { uiStore } from './ui';
 import { libraryStore } from './library';
 
 const [queue, setQueue] = createSignal<Track[]>([]);
 const [index, setIndex] = createSignal<number>(-1);
-const [status, setStatus] = createSignal<'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'>('idle');
+const [status, setStatus] = createSignal<'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'>(
+  'idle',
+);
 const [positionSec, setPositionSec] = createSignal<number>(0);
 const [durationSec, setDurationSec] = createSignal<number>(0);
 const [volume, setVolumeSignal] = createSignal<number>(0.85);
 const [muted, setMuted] = createSignal<boolean>(false);
 const [shuffle, setShuffle] = createSignal<boolean>(false);
 const [repeat, setRepeat] = createSignal<0 | 1 | 2>(0); // 0=off, 1=all, 2=one
-const [lyrics, setLyrics] = createSignal<LyricsPayload | null>(null);
-const [lyricsLoading, setLyricsLoading] = createSignal<boolean>(false);
+const [autoplay, setAutoplaySignal] = createSignal(localStorage.getItem('vy-autoplay') !== 'false');
+const [visualPosition, setVisualPosition] = createSignal(0);
+const [sleepMinutes, setSleepMinutes] = createSignal(0);
+let sleepTimeout: number | undefined;
+function setSleepTimer(minutes: number) {
+  clearTimeout(sleepTimeout);
+  setSleepMinutes(minutes);
+  if (minutes > 0)
+    sleepTimeout = window.setTimeout(() => {
+      void pause();
+      setSleepMinutes(0);
+    }, minutes * 60000);
+}
+let playRevision = 0,
+  wantsPlay = true,
+  observedAt = 0,
+  observedPosition = 0,
+  seekGuardUntil = 0;
+const [providerLyrics, setLyrics] = createSignal<LyricsPayload | null>(null);
+const [providerLoading, setLyricsLoading] = createSignal<boolean>(false);
 
 const prefetched = new Set<string>();
 if (typeof window !== 'undefined') {
@@ -23,6 +43,20 @@ if (typeof window !== 'undefined') {
 }
 let lastVolume = 0.85;
 let lyricsRequestId = 0;
+const [localLyrics, setLocalLyrics] = createSignal<{ trackId: string; payload: LyricsPayload } | null>(
+  null,
+);
+const localActive = () =>
+  localLyrics()?.trackId === current()?.id ? localLyrics()?.payload : undefined;
+const lyrics = () => localActive() ?? providerLyrics();
+const lyricsLoading = () => !localActive() && providerLoading();
+function useLocalLyrics(trackId: string, payload: LyricsPayload) {
+  if (current()?.id === trackId) setLocalLyrics({ trackId, payload });
+}
+function clearLocalLyrics() {
+  setLocalLyrics(null);
+}
+
 let initialized = false;
 
 function prefetchTrack(track: Track) {
@@ -40,14 +74,6 @@ const current = (): Track | null => {
   return i >= 0 && i < q.length ? q[i] : null;
 };
 
-async function applyAmbientColor(thumb?: string | null) {
-  const [r, g, b] = await extractDominantColor(thumb);
-  const root = document.documentElement.style;
-  root.setProperty('--ambient-r', String(r));
-  root.setProperty('--ambient-g', String(g));
-  root.setProperty('--ambient-b', String(b));
-}
-
 async function loadLyricsFor(track: Track) {
   const reqId = ++lyricsRequestId;
   setLyrics(null);
@@ -55,7 +81,10 @@ async function loadLyricsFor(track: Track) {
   try {
     const artist = track.artists[0] ?? '';
     const res = await api.getLyrics(track.title, artist, track.duration);
-    if (reqId === lyricsRequestId) setLyrics(res);
+    if (reqId === lyricsRequestId) {
+      const timed = res?.ttml ? readTtml(res.ttml) : null;
+      setLyrics(timed && res ? { ...res, synced: true, lines: timed.lines } : res);
+    }
   } catch {
     if (reqId === lyricsRequestId) setLyrics(null);
   } finally {
@@ -65,12 +94,12 @@ async function loadLyricsFor(track: Track) {
 
 let radioLoadedFor: string | null = null;
 
-async function extendWithRadio(track: Track) {
+async function extendWithRadio(track: Track, revision: number) {
   if (track.source !== 'yt' || radioLoadedFor === track.id) return;
   radioLoadedFor = track.id;
   try {
     const recs = await api.getRadio(track.id);
-    if (!recs.length) return;
+    if (revision !== playRevision || current()?.id !== track.id || !autoplay() || !recs.length) return;
     const existing = queue();
     const seen = new Set(existing.map((t) => t.id));
     const fresh = recs.filter((t) => !seen.has(t.id));
@@ -88,27 +117,32 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
   if (newQueue) setQueue(newQueue);
   if (newIndex < 0 || newIndex >= q.length) return;
 
+  const revision = ++playRevision;
+  wantsPlay = true;
+  seekGuardUntil = 0;
+  uiStore.clearToast();
   const track = q[newIndex];
   setIndex(newIndex);
   setStatus('loading');
   setPositionSec(0);
+  setVisualPosition(0);
+  observedPosition = 0;
+  observedAt = performance.now();
   setDurationSec(track.duration || 0);
 
-  void applyAmbientColor(track.thumb);
-  void loadLyricsFor(track);
-
   try {
-    await api.playTrack(track);
+    const playback = api.playTrack(track);
+    void loadLyricsFor(track);
+    await playback;
+    if (revision !== playRevision) return;
+    if (!wantsPlay) await api.pause();
+    if (revision !== playRevision) return;
     void libraryStore.refreshHistory();
-    // Pre-resolve the next track in queue so transitions are instantaneous,
-    // and auto-fill YouTube Music Radio recommendations when the queue is short!
-    const nextIdx = newIndex + 1;
-    if (nextIdx >= 0 && nextIdx < queue().length) {
-      prefetchTrack(queue()[nextIdx]);
-    } else if (queue().length <= 2) {
-      void extendWithRadio(track);
-    }
+    const upcoming = queue()[index() + 1];
+    if (upcoming) prefetchTrack(upcoming);
+    if (autoplay() && queue().length <= 2) void extendWithRadio(track, revision);
   } catch (err) {
+    if (revision !== playRevision) return;
     setStatus('error');
     uiStore.showToast(`Playback failed: ${String(err)}`);
   }
@@ -146,26 +180,59 @@ function playNext(track: Track) {
   uiStore.showToast(`Playing "${track.title}" next`);
 }
 
+function moveInQueue(from: number, to: number) {
+  const q = [...queue()];
+  if (from < 0 || to < 0 || from >= q.length || to >= q.length || from === to) return;
+  const active = index();
+  const [item] = q.splice(from, 1);
+  q.splice(to, 0, item);
+  setQueue(q);
+  if (active === from) setIndex(to);
+  else if (from < active && to >= active) setIndex(active - 1);
+  else if (from > active && to <= active) setIndex(active + 1);
+}
+function clearQueue() {
+  clearLocalLyrics();
+  ++playRevision;
+  ++lyricsRequestId;
+  wantsPlay = false;
+  setQueue([]);
+  setIndex(-1);
+  setStatus('idle');
+  setPositionSec(0);
+  setVisualPosition(0);
+  setDurationSec(0);
+  setLyrics(null);
+  setLyricsLoading(false);
+  void api.stop();
+}
 function removeFromQueue(idx: number) {
   const q = queue();
   if (idx < 0 || idx >= q.length) return;
-  const nextQ = q.filter((_, i) => i !== idx);
-  setQueue(nextQ);
-  if (idx < index()) setIndex(index() - 1);
-  else if (idx === index()) setIndex(nextQ.length ? Math.min(idx, nextQ.length - 1) : -1);
+  const active = index();
+  const updated = q.filter((_, i) => i !== idx);
+  if (!updated.length) {
+    clearQueue();
+    return;
+  }
+  setQueue(updated);
+  if (idx < active) setIndex(active - 1);
+  else if (idx === active) void playAt(Math.min(idx, updated.length - 1), updated);
 }
-
+async function pause() {
+  wantsPlay = false;
+  setStatus('paused');
+  await api.pause();
+}
 async function toggle() {
   const st = status();
-  if (st === 'playing') {
-    await api.pause();
+  if (st === 'playing' || st === 'loading') {
+    await pause();
   } else if (st === 'paused') {
+    wantsPlay = true;
     await api.resume();
-  } else if (current()) {
-    await playAt(index());
-  }
+  } else if (current()) await playAt(index());
 }
-
 async function next(auto = false) {
   const q = queue();
   if (!q.length) return;
@@ -203,6 +270,10 @@ async function prev() {
 async function seek(sec: number) {
   const clamped = Math.max(0, Math.min(sec, durationSec() || sec));
   setPositionSec(clamped);
+  setVisualPosition(clamped);
+  observedPosition = clamped;
+  observedAt = performance.now();
+  seekGuardUntil = observedAt + 350;
   await api.seek(clamped);
 }
 
@@ -230,9 +301,20 @@ function initListeners() {
   initialized = true;
   void api.onPlaybackState((st) => {
     const cur = current();
-    if (st.trackId && cur && st.trackId !== cur.id) return;
+    if (!cur || st.trackId !== cur.id) return;
+    if (st.status === 'ended' && status() === 'ended') return;
+    if (!wantsPlay && (st.status === 'playing' || st.status === 'loading')) {
+      if (st.status === 'playing') void api.pause();
+      return;
+    }
     setStatus((st.status as ReturnType<typeof status>) || 'idle');
-    setPositionSec(st.positionSec ?? 0);
+    const now = performance.now();
+    if (now >= seekGuardUntil || Math.abs((st.positionSec ?? 0) - observedPosition) < 0.5) {
+      observedPosition = st.positionSec ?? 0;
+      observedAt = now;
+      setPositionSec(observedPosition);
+      setVisualPosition(observedPosition);
+    }
     if (st.durationSec > 0) setDurationSec(st.durationSec);
     if (st.status === 'error' && st.error) {
       uiStore.showToast(`Playback error: ${st.error}`);
@@ -241,11 +323,32 @@ function initListeners() {
       void next(true);
     }
   });
+  createEffect(() => {
+    if (status() !== 'playing') return;
+    let frame = requestAnimationFrame(tick);
+    function tick(now: number) {
+      const elapsed = Math.min(0.24, Math.max(0, (now - observedAt) / 1000));
+      setVisualPosition(Math.min(durationSec() || Infinity, observedPosition + elapsed));
+      frame = requestAnimationFrame(tick);
+    }
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
 }
 
 export const playerStore = {
   queue,
   index,
+  autoplay,
+  setAutoplay: (v: boolean) => {
+    setAutoplaySignal(v);
+    localStorage.setItem('vy-autoplay', String(v));
+  },
+  visualPosition,
+  pause,
+  moveInQueue,
+  clearQueue,
+  sleepMinutes,
+  setSleepTimer,
   current,
   status,
   playing: () => status() === 'playing',
@@ -257,6 +360,9 @@ export const playerStore = {
   shuffle,
   repeat,
   lyrics,
+  useLocalLyrics,
+  clearLocalLyrics,
+  localActive,
   lyricsLoading,
   prefetchTrack,
   playTrack,
@@ -271,6 +377,6 @@ export const playerStore = {
   setVolume,
   toggleMute,
   toggleShuffle: () => setShuffle((s) => !s),
-  cycleRepeat: () => setRepeat((r) => (((r + 1) % 3) as 0 | 1 | 2)),
+  cycleRepeat: () => setRepeat((r) => ((r + 1) % 3) as 0 | 1 | 2),
   initListeners,
 };

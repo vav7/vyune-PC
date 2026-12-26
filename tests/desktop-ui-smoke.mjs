@@ -1,0 +1,438 @@
+// Deterministic frontend IPC fixture; does not access remote audio, catalog or lyrics.
+// Run after npm run build with Playwright and a local Chrome/Chromium available.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const req = createRequire(import.meta.url);
+const { chromium } = req(process.env.VY_PLAYWRIGHT_MODULE || 'playwright');
+const dist = path.resolve('dist'),
+  out = process.env.VY_SMOKE_OUT || '/tmp/pc-port-renders';
+await mkdir(out, { recursive: true });
+const titles = [
+  'Rose Tide',
+  'Glass Shore',
+  'Aqua Film',
+  'Night Arcade',
+  'Amber Roads',
+  'Azure Lines',
+  'Stillwater',
+  'Paper Satellites',
+];
+const palette = [
+  ['#b5274b', '#681534', '#f0a892'],
+  ['#346f79', '#8fcfc3', '#dff5e7'],
+  ['#27406b', '#ee745d', '#7bbade'],
+  ['#40305f', '#a29de3', '#fbc6b7'],
+  ['#8b5427', '#efad4d', '#fbdab0'],
+  ['#164c75', '#84bcda', '#d6d8d5'],
+];
+function art(i) {
+  const [a, b, c] = palette[i % palette.length];
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600"><defs><linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs><rect width="600" height="600" fill="url(#sky)"/><circle cx="345" cy="207" r="130" fill="${c}" opacity=".86"/><path d="M0 280Q170 90 330 340T600 260V600H0Z" fill="${a}" opacity=".86"/><path d="M0 410Q170 230 360 423T600 370V600H0Z" fill="${b}" opacity=".74"/><text x="32" y="542" font-size="24" font-weight="600" fill="white" font-family="sans-serif">${titles[i % titles.length].toUpperCase()}</text></svg>`;
+}
+const server = createServer(async (request, res) => {
+  const p = new URL(request.url, 'http://localhost').pathname;
+  if (p.startsWith('/art/')) {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+    return res.end(art(Number(p.split('/').at(-1).split('.')[0])));
+  }
+  const file = path.join(dist, p.startsWith('/assets/') ? p : 'index.html');
+  try {
+    const b = await readFile(file);
+    res.writeHead(200, {
+      'Content-Type': file.endsWith('.js')
+        ? 'text/javascript'
+        : file.endsWith('.css')
+          ? 'text/css'
+          : file.endsWith('.woff2')
+            ? 'font/woff2'
+            : 'text/html',
+    });
+    res.end(b);
+  } catch {
+    res.writeHead(404);
+    res.end();
+  }
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = 'http://127.0.0.1:' + server.address().port;
+const tracks = titles.map((title, i) => ({
+  id: 'demo-' + i,
+  source: 'fixture',
+  title,
+  artists: [i % 3 === 0 ? 'Studio Demo' : 'North Studio'],
+  artistIds: ['UC-demo'],
+  album: 'Aqua Film',
+  albumId: 'album-demo',
+  duration: 128 + i * 13,
+  thumb: base + '/art/' + i + '.svg',
+  explicit: false,
+  playCount: 0,
+  isVideo: false,
+}));
+const albums = [0, 2, 4, 5, 7].map((i) => ({
+  kind: 'album',
+  id: 'album-' + i,
+  title: titles[i],
+  subtitle: 'Studio Demo',
+  thumb: base + '/art/' + i + '.svg',
+  source: 'fixture',
+}));
+const cards = [1, 3, 6, 7].map((i) => ({
+  kind: 'playlist',
+  id: 'list-' + i,
+  title: 'Collection ' + i,
+  subtitle: 'Studio Demo',
+  thumb: base + '/art/' + i + '.svg',
+  source: 'fixture',
+}));
+const genres = [
+  'Latin',
+  'Pop',
+  'K-Pop',
+  'J-Pop',
+  'Rock',
+  'Alternative',
+  'Hard Rock',
+  'Punk',
+  'Metal',
+  'Indie',
+  'Soundtracks',
+  'Classical',
+  'Hip-Hop',
+  'Jazz',
+  'R&B',
+  'Electronic',
+].map((title, i) => ({
+  id: 'genre-' + i,
+  title,
+  query: title,
+  color: ['#ef458c', '#ea613c', '#eaa512', '#be457a'][Math.floor(i / 4) % 4],
+}));
+const browser = await chromium.launch({
+  ...(process.env.VYUNE_CHROMIUM ? { executablePath: process.env.VYUNE_CHROMIUM } : {}),
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-webgl'],
+});
+const evidence = { screens: [], checks: [], errors: [] };
+const externalRequests = [];
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+page.setDefaultTimeout(15000);
+await page.route('**/*', (r) =>
+  r.request().url().startsWith(base)
+    ? r.continue()
+    : (externalRequests.push(r.request().url()), r.abort()),
+);
+await page.emulateMedia({ reducedMotion: 'reduce' });
+page.on('pageerror', (e) => evidence.errors.push(e.message));
+await page.addInitScript(
+  ({ tracks, albums, cards, genres }) => {
+    let next = 1;
+    const callbacks = new Map(),
+      listeners = new Map();
+    window.__calls = [];
+    window.__race = false;
+    window.__slowSearch = false;
+    const emit = (event, payload) => {
+      for (const h of listeners.get(event) || []) callbacks.get(h)?.({ event, id: h, payload });
+    };
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let active = null;
+    const status = (track, status = 'playing') => ({
+      trackId: track.id,
+      status,
+      positionSec: 12,
+      durationSec: track.duration,
+      volume: 0.85,
+      error: null,
+    });
+    window.__TAURI_INTERNALS__ = {
+      metadata: {
+        currentWindow: { label: 'main' },
+        currentWebview: { label: 'main', windowLabel: 'main' },
+      },
+      transformCallback: (cb) => {
+        const id = next++;
+        callbacks.set(id, cb);
+        return id;
+      },
+      unregisterCallback: (id) => callbacks.delete(id),
+      runCallback: (id, data) => callbacks.get(id)?.(data),
+      invoke: async (cmd, args = {}) => {
+        window.__calls.push({ cmd, args });
+        switch (cmd) {
+          case 'plugin:event|listen': {
+            const a = listeners.get(args.event) || [];
+            a.push(args.handler);
+            listeners.set(args.event, a);
+            return args.handler;
+          }
+          case 'plugin:event|unlisten':
+            return;
+          case 'get_home_feed':
+            return {
+              globalTracks: tracks,
+              newReleases: albums,
+              shelves: [{ title: 'Essentials', items: cards }],
+            };
+          case 'get_genres':
+            return genres;
+          case 'get_suggestions':
+            return {
+              queries: ['aqua film', 'aqua film studio demo', 'aqua film album'],
+              tracks: tracks.slice(0, 6),
+              cards: [],
+            };
+          case 'search_all':
+            if (window.__slowSearch) await sleep(900);
+            return { tracks: tracks.slice(0, 6), albums, playlists: cards, artists: [] };
+          case 'get_album':
+            return {
+              id: args.id,
+              title: 'Aqua Film',
+              source: 'fixture',
+              subtitle: 'Studio Demo',
+              artist: 'Studio Demo',
+              thumb: tracks[2].thumb,
+              tracks,
+            };
+          case 'get_artist':
+            return {
+              id: args.id,
+              source: 'fixture',
+              name: 'Studio Demo',
+              banner: tracks[2].thumb,
+              thumb: tracks[2].thumb,
+              topTracks: tracks,
+              albums,
+              relatedArtists: [],
+            };
+          case 'get_lyrics':
+            return {
+              source: 'Fixture lyrics',
+              synced: true,
+              lines: [
+                'Light dissolves into the blue',
+                'A horizon made of silence',
+                'The colour drifts across the sky',
+                'Everything becomes still',
+                'The night opens into light',
+                'The world in softer colours',
+              ].map((text, i) => ({ text, timeMs: i * 5000 })),
+            };
+          case 'list_favorites':
+            return tracks.slice(0, 2);
+          case 'list_history':
+            return tracks.slice(4, 8);
+          case 'get_radio':
+            return [];
+          case 'prefetch_track':
+            return;
+          case 'play_track': {
+            const track = args.track;
+            if (window.__race && track.id === 'demo-0') {
+              await new Promise((resolve) => {
+                window.__resolveOld = resolve;
+              });
+              throw new Error('Controlled older request failed');
+            }
+            await sleep(50);
+            active = track;
+            emit('playback:state', status(track));
+            return;
+          }
+          case 'audio_pause':
+            if (active) emit('playback:state', status(active, 'paused'));
+            return;
+          case 'audio_resume':
+            if (active) emit('playback:state', status(active));
+            return;
+          case 'audio_seek':
+            return;
+          case 'audio_stop':
+            return;
+          default:
+            return;
+        }
+      },
+    };
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
+  },
+  { tracks, albums, cards, genres },
+);
+async function snap(name) {
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: out + '/' + name + '.png' });
+  const metrics = await page.evaluate(() => ({
+    w: innerWidth,
+    h: innerHeight,
+    documentOverflow: document.documentElement.scrollWidth - innerWidth,
+    meshLayers: document.querySelectorAll('.vy-mesh-field').length,
+    orbs: document.querySelectorAll('.vy-orb').length,
+  }));
+  evidence.screens.push({ name, ...metrics });
+}
+async function check(name, fn) {
+  try {
+    await fn();
+    evidence.checks.push({ name, passed: true });
+  } catch (e) {
+    evidence.checks.push({ name, passed: false, error: String(e) });
+    console.error(name, e.message);
+  }
+}
+try {
+  await page.goto(base);
+  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  await page.locator('.pc-feature').first().waitFor();
+  await page.waitForFunction(() => !!document.querySelector('.vy-mesh-field'));
+  await snap('home-idle');
+  await check('Artwork derived idle scene', async () => {
+    assert.ok((await page.locator('.vy-mesh-field').count()) <= 2);
+    assert.equal(await page.locator('.vy-orb').count(), 0);
+  });
+  await check('Settings and reduce transparency', async () => {
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.locator('.pc-settings-dialog[open]').waitFor();
+    await snap('settings');
+    const toggle = page.getByRole('switch', { name: 'Reduce transparency' });
+    await toggle.click();
+    await page.waitForFunction(() => document.documentElement.hasAttribute('data-opaque'));
+    await toggle.click();
+    await page.getByRole('button', { name: 'Done', exact: true }).click();
+  });
+  await check('Native event mock and compact dock', async () => {
+    await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).waitFor();
+    await page.locator('footer').getByRole('button', { name: 'Pause', exact: true }).waitFor();
+    await page.locator('main').evaluate((el) => (el.scrollTop = 0));
+    await snap('home-playing');
+  });
+  await check('Fullscreen square and separate lyrics', async () => {
+    await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).click();
+    await page.locator('.pc-stage').waitFor();
+    const r = await page.locator('.pc-stage-art').boundingBox();
+    assert.ok(Math.abs(r.width - r.height) < 2);
+    await snap('stage-art');
+    await page.getByRole('button', { name: 'Lyrics source' }).click();
+    assert.ok(await page.locator('.pc-source-menu').getByText('Fixture lyrics').isVisible());
+    await page.getByRole('button', { name: 'Lyrics source' }).click();
+    await page.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await page.locator('.pc-focus-lyrics').waitFor();
+    assert.ok(
+      parseFloat(
+        await page
+          .locator('.pc-lyrics-root[data-large=true] .pc-plain-lyrics button')
+          .first()
+          .evaluate((el) => getComputedStyle(el).fontSize),
+      ) >= 28,
+    );
+    await snap('stage-lyrics');
+    await page.getByRole('button', { name: 'Show player controls' }).click();
+    const sample =
+      '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="10s" end="14s"><span begin="10s" end="11s">Silver </span><span begin="11s" end="12s">horizons </span><span begin="12s" end="14s">unfold</span></p><p begin="14s" end="18s"><span begin="14s" end="16s">Quiet </span><span begin="16s" end="18s">colors</span></p></div></body></tt>';
+    await page
+      .locator('.pc-stage input[type=file]')
+      .setInputFiles({
+        name: 'original.ttml',
+        mimeType: 'application/ttml+xml',
+        buffer: Buffer.from(sample),
+      });
+    await page.locator('.pc-am-host[data-ready=true] am-lyrics').waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('am-lyrics')?.shadowRoot?.querySelector('.lyrics-line'),
+    );
+    assert.ok(
+      await page.locator('am-lyrics').evaluate((el) => el.shadowRoot.textContent.includes('Silver')),
+    );
+    assert.equal(await page.locator('am-lyrics').evaluate((el) => el.noAutoAlternates), true);
+    await snap('stage-hd-lyrics');
+    assert.deepEqual(externalRequests, []);
+    const renderer = page.locator('am-lyrics');
+    assert.equal(await renderer.evaluate((el) => el.lineMotion), 'instant');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => document.querySelector('am-lyrics')?.lineMotion === 'staggered');
+    await renderer.evaluate((el) =>
+      el.dispatchEvent(new CustomEvent('line-click', { detail: { timestamp: 10500 } })),
+    );
+    await page.waitForFunction(() =>
+      window.__calls.some((c) => c.cmd === 'audio_seek' && c.args.seconds === 10.5),
+    );
+    await page.waitForFunction(() => document.querySelector('am-lyrics').currentTime < 11000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'Artwork', exact: true }).click();
+    await page.getByRole('button', { name: 'Lyrics source' }).click();
+    assert.equal(await renderer.count(), 0);
+    await page.getByRole('button', { name: 'Use automatic lyrics' }).click();
+    await page.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await page.locator('.pc-plain-lyrics button').first().waitFor();
+    await page.getByRole('button', { name: 'Show player controls' }).click();
+    await page.locator('.pc-revealed-controls').waitFor();
+    await page.getByRole('button', { name: 'Artwork', exact: true }).click();
+    await page.getByRole('button', { name: 'Up Next', exact: true }).click();
+    await page.locator('.pc-stage .pc-queue-list').waitFor();
+    await snap('stage-queue');
+    await page.getByRole('button', { name: 'Reorder Rose Tide', exact: true }).press('ArrowDown');
+    assert.ok(
+      (await page.locator('.pc-stage .pc-queue-row').first().innerText()).includes('Glass Shore'),
+    );
+    await page.getByRole('button', { name: 'Reorder Rose Tide', exact: true }).press('ArrowUp');
+    await page.getByRole('button', { name: 'Exit full screen player' }).click();
+  });
+  await check('Older play error is ignored', async () => {
+    await page.evaluate(() => (window.__race = true));
+    await page.getByRole('button', { name: 'Play Rose Tide', exact: true }).click();
+    await page.waitForFunction(() => typeof window.__resolveOld === 'function');
+    await page.getByRole('button', { name: 'Play Glass Shore', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full screen player for Glass Shore' }).waitFor();
+    await page.evaluate(() => window.__resolveOld());
+    await page.waitForTimeout(250);
+    assert.ok(
+      !(await page.locator('.vy-toast').innerText()).includes('Controlled older request failed'),
+    );
+    await page.evaluate(() => (window.__race = false));
+  });
+  await check('Browse and centered suggestions', async () => {
+    await page.getByRole('link', { name: 'Browse', exact: true }).click();
+    await page.locator('.pc-genre-grid').waitFor();
+    await snap('browse');
+    await page.getByRole('link', { name: 'Search', exact: true }).click();
+    const q = page.getByRole('combobox', { name: 'Search music' });
+    await q.fill('aqua');
+    await page.getByRole('listbox').waitFor();
+    await snap('search');
+  });
+  await check('Search clear invalidates old result', async () => {
+    const q = page.getByRole('combobox', { name: 'Search music' });
+    await page.evaluate(() => (window.__slowSearch = true));
+    await q.fill('slow');
+    await page.waitForFunction(() =>
+      window.__calls.some((x) => x.cmd === 'search_all' && x.args.query === 'slow'),
+    );
+    await q.fill('');
+    await page.waitForTimeout(1100);
+    assert.equal(await q.inputValue(), '');
+    assert.equal(await page.getByRole('heading', { name: 'Songs', exact: true }).count(), 0);
+    await snap('search-cleared');
+  });
+  await check('Compact desktop width', async () => {
+    await page.setViewportSize({ width: 900, height: 620 });
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
+    await page.locator('.pc-feature').first().waitFor();
+    await snap('compact-home');
+    await page.getByRole('button', { name: 'Open full screen player for Glass Shore' }).click();
+    await page.locator('.pc-stage').waitFor();
+    await snap('compact-stage');
+    await page.getByRole('button', { name: 'Exit full screen player' }).click();
+  });
+} catch (e) {
+  evidence.error = String(e);
+} finally {
+  await writeFile(out + '/evidence.json', JSON.stringify(evidence, null, 2));
+  await browser.close();
+  server.close();
+  console.log(JSON.stringify(evidence, null, 2));
+}
+if (evidence.error || evidence.errors.length || evidence.checks.some((c) => !c.passed))
+  process.exitCode = 1;

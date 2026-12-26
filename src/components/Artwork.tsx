@@ -1,4 +1,4 @@
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { Disc3 } from 'lucide-solid';
 
 /** Right-size googleusercontent / ggpht artwork URLs to match rendered box size. */
@@ -19,9 +19,13 @@ export function Artwork(props: {
   const [failed, setFailed] = createSignal(false);
   const src = () => (props.src ? sizedArtUrl(props.src, props.size, props.priority) : null);
 
+  createEffect(() => {
+    void src();
+    setFailed(false);
+  });
   return (
     <div
-      class={`relative overflow-hidden bg-white/[0.06] ring-1 ring-inset ring-white/10 ${props.class ?? 'rounded-[6px]'}`}
+      class={`relative overflow-hidden bg-white/[0.06] ${props.class ?? 'rounded-[6px]'}`}
       style={props.size ? { width: `${props.size}px`, height: `${props.size}px` } : undefined}
     >
       <Show

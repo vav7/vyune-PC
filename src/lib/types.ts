@@ -83,6 +83,8 @@ export interface ArtistDetail {
 export interface LyricLine {
   timeMs: number;
   text: string;
+  endMs?: number;
+  words?: { text: string; timeMs: number; endMs: number }[];
 }
 
 export interface LyricsPayload {
@@ -90,6 +92,7 @@ export interface LyricsPayload {
   synced: boolean;
   lines: LyricLine[];
   plain?: string | null;
+  ttml?: string | null;
 }
 
 export interface PlaybackState {

@@ -2,8 +2,8 @@
   color-scheme: dark;
 
   /* ---- Typography (macOS / iOS Apple Music hierarchy) ---- */
-  --font-display: 'SF Pro Display', 'Inter Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
-  --font-family: 'SF Pro Display', 'Inter Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'Inter Variable', system-ui, sans-serif;
+  --font-family: -apple-system, BlinkMacSystemFont, 'Inter Variable', system-ui, sans-serif;
 
   /* ---- Layout ---- */
   --sidebar-w: 248px;

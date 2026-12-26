@@ -1,83 +1,157 @@
-import { createEffect, createMemo, For, Show } from 'solid-js';
-import { playerStore } from '@/store/player';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
+import { playerStore as p } from '@/store/player';
+import { appearance } from '@/store/appearance';
+import { activeLine, readTtml } from '@/lib/timedLyrics';
+import { AmLyricsStage } from './AmLyricsStage';
+import type { LyricLine } from '@/lib/types';
 
-export function LyricsView(props: { large?: boolean }) {
-  let containerRef: HTMLDivElement | undefined;
-
-  const activeIndex = createMemo(() => {
-    const data = playerStore.lyrics();
-    if (!data?.synced || !data.lines.length) return -1;
-    const ms = playerStore.positionSec() * 1000;
-    let idx = -1;
-    for (let i = 0; i < data.lines.length; i++) {
-      if (data.lines[i].timeMs <= ms + 120) idx = i;
-      else break;
-    }
-    return idx;
-  });
-
+export function activeLyricIndex() {
+  return activeLine(p.lyrics()?.lines ?? [], p.visualPosition() * 1000);
+}
+function PlainLyrics(props: {
+  large?: boolean;
+  lines: LyricLine[];
+  plain?: string | null;
+  synced: boolean;
+}) {
+  let box!: HTMLDivElement;
+  const [manual, setManual] = createSignal(false);
+  const index = createMemo(() => activeLine(props.lines, p.visualPosition() * 1000));
   createEffect(() => {
-    const idx = activeIndex();
-    if (idx < 0 || !containerRef) return;
-    const el = containerRef.querySelector<HTMLElement>(`[data-lyric-idx="${idx}"]`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    props.lines;
+    setManual(false);
   });
-
+  createEffect(() => {
+    const idx = index();
+    if (!props.synced || manual() || idx < 0 || !box) return;
+    const el = box.querySelector<HTMLElement>(`[data-lyric-idx="${idx}"]`);
+    if (el)
+      box.scrollTo({
+        top: el.offsetTop - box.clientHeight * 0.34,
+        behavior:
+          appearance.still() || matchMedia('(prefers-reduced-motion: reduce)').matches
+            ? 'instant'
+            : 'smooth',
+      });
+  });
   return (
-    <div ref={containerRef} class={`vy-scroll ${props.large ? 'px-6 py-[22vh]' : 'px-5 py-8'}`}>
+    <div class="pc-plain-wrap" data-large={!!props.large}>
+      <div
+        ref={box}
+        class="pc-plain-lyrics"
+        onWheel={() => setManual(true)}
+        onTouchMove={() => setManual(true)}
+        onKeyDown={(e) => {
+          if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Tab'].includes(e.key)) setManual(true);
+        }}
+      >
+        <Show
+          when={props.synced && props.lines.length}
+          fallback={
+            <p dir="auto" class="pc-plain-untimed">
+              {props.plain || 'No lyrics available for this track.'}
+            </p>
+          }
+        >
+          <For each={props.lines}>
+            {(line, i) => (
+              <button
+                type="button"
+                data-lyric-idx={i()}
+                dir="auto"
+                aria-current={index() === i() ? 'true' : undefined}
+                onClick={() => {
+                  setManual(false);
+                  void p.seek(line.timeMs / 1000);
+                }}
+              >
+                {line.text}
+              </button>
+            )}
+          </For>
+        </Show>
+      </div>
+      <Show when={manual() && props.synced}>
+        <button class="pc-follow-lyrics pc-reading-glass" onClick={() => setManual(false)}>
+          Follow lyrics
+        </button>
+      </Show>
+    </div>
+  );
+}
+export function LyricsView(props: { large?: boolean }) {
+  const ttml = createMemo(() => {
+    const raw = p.lyrics()?.ttml;
+    return raw && readTtml(raw) ? raw : null;
+  });
+  return (
+    <div class="pc-lyrics-root" data-large={!!props.large}>
       <Show
-        when={!playerStore.lyricsLoading()}
+        when={!p.lyricsLoading()}
         fallback={
-          <div class="grid h-48 place-items-center text-[13px] text-white/45">Loading lyrics…</div>
+          <p class="pc-lyrics-state" role="status">
+            Loading lyrics…
+          </p>
         }
       >
         <Show
-          when={playerStore.lyrics()}
-          fallback={
-            <div class="grid h-48 place-items-center text-center text-[13px] text-white/45">
-              No lyrics available for this track.
-            </div>
-          }
+          when={p.lyrics()}
+          fallback={<p class="pc-lyrics-state">No lyrics available for this track.</p>}
         >
-          {(data) => (
-            <Show
-              when={data().synced && data().lines.length > 0}
-              fallback={
-                <div class="whitespace-pre-wrap text-[14px] leading-relaxed text-white/75">
-                  {data().plain}
-                </div>
-              }
-            >
-              <div class={`flex flex-col ${props.large ? 'gap-5' : 'gap-3.5'}`}>
-                <For each={data().lines}>
-                  {(line, idx) => {
-                    const isActive = () => idx() === activeIndex();
-                    const isPast = () => idx() < activeIndex();
-                    return (
-                      <button
-                        type="button"
-                        data-lyric-idx={idx()}
-                        onClick={() => void playerStore.seek(line.timeMs / 1000)}
-                        class={`vy-lyric-line text-left font-bold leading-[1.22] tracking-[-0.025em] ${
-                          props.large ? 'text-[clamp(24px,2.8vw,34px)]' : 'text-[17px]'
-                        } ${
-                          isActive()
-                            ? 'scale-[1.03] text-white opacity-100'
-                            : isPast()
-                              ? 'text-white/35 hover:text-white/70'
-                              : 'text-white/46 hover:text-white/82'
-                        }`}
-                      >
-                        {line.text || '• • •'}
-                      </button>
-                    );
-                  }}
-                </For>
-                <div class="pt-4 text-[11px] text-white/35">Source: {data().source}</div>
-              </div>
-            </Show>
-          )}
+          {(data) => {
+            const plain = () => (
+              <PlainLyrics
+                large={props.large}
+                lines={data().lines}
+                plain={data().plain}
+                synced={data().synced}
+              />
+            );
+            return (
+              <Show when={props.large && ttml()} keyed fallback={plain()}>
+                {(raw) => <AmLyricsStage ttml={raw} fallback={plain()} />}
+              </Show>
+            );
+          }}
         </Show>
+      </Show>
+    </div>
+  );
+}
+export function LyricStrip() {
+  const idx = createMemo(activeLyricIndex);
+  const line = createMemo(() => {
+    const l = p.lyrics()?.lines[idx()];
+    return l && (l.endMs === undefined || p.visualPosition() * 1000 < l.endMs) ? l : undefined;
+  });
+  return (
+    <div class="pc-one-line pc-lyric-strip" aria-live="off">
+      <Show when={line()} keyed fallback={p.lyricsLoading() ? 'Loading lyrics…' : ''}>
+        {(l) => (
+          <span dir="auto">
+            {l.words?.length ? (
+              <For each={l.words}>
+                {(w) => {
+                  const progress = () =>
+                    Math.max(
+                      0,
+                      Math.min(
+                        100,
+                        ((p.visualPosition() * 1000 - w.timeMs) / Math.max(1, w.endMs - w.timeMs)) * 100,
+                      ),
+                    );
+                  return (
+                    <span class="pc-word" style={{ '--fill': progress() + '%' }}>
+                      {w.text}
+                    </span>
+                  );
+                }}
+              </For>
+            ) : (
+              l.text
+            )}
+          </span>
+        )}
       </Show>
     </div>
   );

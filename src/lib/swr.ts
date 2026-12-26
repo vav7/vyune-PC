@@ -10,6 +10,7 @@ export function readSwr<T>(key: string, maxAgeMs: number, persist = false): T | 
         const parsed = JSON.parse(raw) as { data: T; ts: number };
         if (Date.now() - parsed.ts < maxAgeMs * 6) {
           memory.set(key, parsed);
+          while (memory.size > 80) memory.delete(memory.keys().next().value!);
           return parsed.data;
         }
       }
@@ -23,6 +24,7 @@ export function readSwr<T>(key: string, maxAgeMs: number, persist = false): T | 
 export function writeSwr<T>(key: string, data: T, persist = false): void {
   const entry = { data, ts: Date.now() };
   memory.set(key, entry);
+  while (memory.size > 80) memory.delete(memory.keys().next().value!);
   if (persist) {
     try {
       localStorage.setItem(`vyune:swr:${key}`, JSON.stringify(entry));

@@ -1,0 +1,203 @@
+.pc-catalog {
+  padding: 9px var(--gutter) 30px;
+  display: grid;
+  gap: 29px;
+  min-width: 0;
+}
+.pc-catalog h1 {
+  font-size: 34px;
+  line-height: 1.2;
+  font-weight: 730;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.pc-catalog h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  margin: 0 0 12px;
+}
+.pc-catalog > section {
+  min-width: 0;
+  position: relative;
+}
+.pc-spotlight-rail,
+.pc-shelf {
+  display: flex;
+  gap: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  min-width: 0;
+}
+.pc-spotlight-rail::-webkit-scrollbar,
+.pc-shelf::-webkit-scrollbar {
+  display: none;
+}
+.pc-feature {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  flex: 0 0 calc((100% - 20px) / 2);
+  height: clamp(200px, 17.2vw, 250px);
+  border-radius: 22px;
+  border: 1px solid #ffffff20;
+  background: linear-gradient(
+    112deg,
+    color-mix(in oklab, var(--art-shadow) 82%, black),
+    var(--art-mid) 56%,
+    var(--art-tone)
+  );
+  container: feature / inline-size;
+  scroll-snap-align: start;
+  color: white;
+}
+.pc-feature::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #0008, transparent 75%);
+  z-index: -1;
+  pointer-events: none;
+}
+.pc-sleeve {
+  position: absolute;
+  right: 10%;
+  top: 50%;
+  width: 41%;
+  aspect-ratio: 1;
+  transform: translateY(-50%) rotate(5deg);
+  z-index: 0;
+  border-radius: 10px;
+  box-shadow: 0 12px 22px #0006;
+}
+.pc-sleeve::before {
+  content: '';
+  position: absolute;
+  inset: 3%;
+  z-index: -1;
+  border-radius: 50%;
+  transform: translateX(26%);
+  background:
+    radial-gradient(circle, #111 3%, var(--art-mid) 3.5% 30%, #111 31% 34%, transparent 35%),
+    repeating-radial-gradient(circle, #fff1 0 0.5px, transparent 1px 2px),
+    conic-gradient(from 10deg, #111114, #474749 12%, #0b0b0d 22%, #171719 30%, #59595c 39%, #111114 50%);
+  box-shadow:
+    inset 0 0 0 2px #161618,
+    0 6px 12px #0005;
+}
+.pc-feature-credit {
+  position: absolute;
+  z-index: 1;
+  left: 5%;
+  top: 25%;
+  width: 47%;
+  min-width: 0;
+  text-shadow: 0 1px 8px #0004;
+}
+.pc-feature-credit strong {
+  font-size: clamp(23px, 6.2cqw, 36px);
+  font-weight: 740;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pc-feature-credit span {
+  display: block;
+  margin-top: 6px;
+  font-size: clamp(13px, 3cqw, 17px);
+  color: #ffffffe6;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pc-feature-play {
+  position: absolute;
+  left: 5%;
+  bottom: 11%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: white;
+  font-size: 13px;
+  font-weight: 650;
+  user-select: none;
+}
+.pc-feature-play > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: #18181b;
+  background: white;
+  box-shadow: 0 3px 12px #0002;
+  transition: scale 0.18s var(--pc-spring);
+}
+.pc-feature-play:active > span {
+  scale: 0.94;
+}
+.pc-rail-actions {
+  position: absolute;
+  right: 0;
+  top: -9px;
+  display: flex;
+  gap: 3px;
+}
+.pc-shelf {
+  gap: 20px;
+}
+.pc-media-card,
+.pc-history-card {
+  display: grid;
+  gap: 6px;
+  flex: 0 0 clamp(138px, calc((100% - 80px) / 5), 220px);
+  min-width: 0;
+  text-align: left;
+  scroll-snap-align: start;
+  color: var(--vy-ink);
+  padding: 0;
+  align-content: start;
+  text-decoration: none;
+}
+.pc-media-card :is(strong, small),
+.pc-history-card :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.pc-history-card small {
+  color: var(--vy-soft);
+  font-weight: 400;
+}
+.pc-media-card > div:first-child {
+  box-shadow: none !important;
+}
+.pc-chart-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 22px;
+}
+.pc-loading {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+.pc-loading i {
+  height: 230px;
+  border-radius: 22px;
+  background: #ffffff0b;
+}
+.pc-empty {
+  padding: 42px;
+  color: var(--vy-soft);
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}

@@ -118,6 +118,8 @@ pub struct LyricsPayload {
     pub synced: bool,
     pub lines: Vec<LyricLine>,
     pub plain: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttml: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

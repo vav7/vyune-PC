@@ -1,0 +1,34 @@
+import { createEffect, createSignal } from 'solid-js';
+const [light, setLight] = createSignal(localStorage.getItem('vy-theme') === 'light');
+const [opaque, setOpaque] = createSignal(localStorage.getItem('vy-opaque') === 'true');
+const [still, setStill] = createSignal(localStorage.getItem('vy-still') === 'true');
+const [artistArt, setArtistArt] = createSignal<string | null>(null);
+const [fallbackArt, reportArt] = createSignal<string | null>(null);
+export const appearance = {
+  light,
+  setLight,
+  opaque,
+  setOpaque,
+  still,
+  setStill,
+  artistArt,
+  setArtistArt,
+  fallbackArt,
+  reportArt: (src?: string | null) => {
+    if (src) reportArt(src);
+  },
+};
+export function initAppearance() {
+  createEffect(() => {
+    document.documentElement.dataset.vyTheme = light() ? 'light' : 'dark';
+    localStorage.setItem('vy-theme', light() ? 'light' : 'dark');
+  });
+  createEffect(() => {
+    document.documentElement.toggleAttribute('data-opaque', opaque());
+    localStorage.setItem('vy-opaque', String(opaque()));
+  });
+  createEffect(() => {
+    document.documentElement.toggleAttribute('data-still', still());
+    localStorage.setItem('vy-still', String(still()));
+  });
+}

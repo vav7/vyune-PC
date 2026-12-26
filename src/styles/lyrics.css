@@ -1,0 +1,140 @@
+/* The same Binimum focus typography as VyuneHD; no bundled Apple font binaries. */
+.pc-lyrics-root {
+  --vy-size: 28px;
+  --vy-spacing: 24px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
+}
+.pc-lyrics-root[data-large='true'] {
+  --vy-size: clamp(40px, 3.4vw, 48px);
+  --vy-spacing: 32px;
+  padding-inline: 24px;
+}
+.pc-am-wrapper,
+.pc-am-host,
+.pc-plain-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+.pc-am-host:not([data-ready='true']) {
+  display: none;
+}
+.pc-am-host[data-ready='true'] {
+  display: block;
+}
+.pc-am-host am-lyrics {
+  display: block;
+  height: 100%;
+  width: 100%;
+  container-type: inline-size;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  font-synthesis: none;
+  --am-lyrics-highlight-color: #fff;
+  --lyplus-font-size-base: var(--vy-size);
+  --am-lyrics-wide-font-size: 48px;
+  --am-lyrics-compact-font-size: 28px;
+  --am-lyrics-line-height: 1.22;
+  --am-lyrics-line-spacing: var(--vy-spacing);
+  --am-lyrics-wide-line-spacing: 32px;
+  --am-lyrics-compact-line-spacing: 24px;
+  --lyrics-scroll-padding-top: 34%;
+  --am-lyrics-progression-feather: 30px;
+  --am-lyrics-glow-radius: 5px;
+  --am-lyrics-character-rise-peak: -1.5px;
+  --am-lyrics-blur-past: 2.5px;
+  --am-lyrics-blur-future-1: 1.3px;
+  --am-lyrics-blur-future-2: 2.2px;
+  --am-lyrics-blur-future-3: 3.4px;
+  --am-lyrics-inactive-scale: 0.96;
+}
+.pc-plain-lyrics {
+  height: 100%;
+  position: relative;
+  overflow: auto;
+  scrollbar-width: none;
+  padding: 17vh 8px 45vh;
+}
+.pc-plain-lyrics button,
+.pc-plain-untimed {
+  display: block;
+  white-space: pre-wrap;
+  text-align: start;
+  color: rgba(255, 255, 255, 0.48);
+  font-size: var(--vy-size);
+  font-weight: 700;
+  line-height: 1.22;
+  letter-spacing: -0.022em;
+  font-synthesis: none;
+  margin-bottom: var(--vy-spacing);
+  overflow-wrap: anywhere;
+  transition: color 0.2s;
+}
+.pc-plain-lyrics button:is([aria-current], :hover, :focus-visible) {
+  color: white;
+}
+.pc-follow-lyrics {
+  position: absolute;
+  inset: auto auto 18px 50%;
+  transform: translateX(-50%);
+  border-radius: 24px;
+  padding: 10px 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pc-lyrics-state {
+  align-self: center;
+  margin: auto;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 14px;
+}
+.pc-lyric-strip {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 650;
+  letter-spacing: -0.014em;
+}
+.pc-lyric-strip .pc-word {
+  background: linear-gradient(
+    var(--word-direction, to right),
+    white var(--fill, 0%),
+    rgba(255, 255, 255, 0.38) calc(var(--fill, 0%) + 12%)
+  );
+  background-clip: text;
+  color: transparent;
+}
+.pc-source-menu .pc-lyric-source-action {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 10px 8px;
+  text-align: start;
+  white-space: normal;
+  font-size: 13px;
+}
+@media (max-width: 900px) {
+  .pc-lyrics-root[data-large='true'] {
+    --vy-size: 28px;
+    --vy-spacing: 24px;
+    padding-inline: 8px;
+  }
+}
+
+.pc-lyric-strip :dir(rtl) {
+  --word-direction: to left;
+}

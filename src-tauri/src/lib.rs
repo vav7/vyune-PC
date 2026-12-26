@@ -36,6 +36,7 @@ struct AppState {
     db: Arc<CacheDb>,
     audio: AudioEngine,
     stream_cache: Arc<Mutex<HashMap<String, CachedStream>>>,
+    play_revision: Mutex<u64>,
 }
 
 async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<CachedStream> {
@@ -239,7 +240,10 @@ async fn ensure_visitor_data(db: &CacheDb, http: &Client) {
 }
 
 #[tauri::command]
-async fn get_suggestions(state: State<'_, AppState>, query: String) -> Result<RichSuggestions, String> {
+async fn get_suggestions(
+    state: State<'_, AppState>,
+    query: String,
+) -> Result<RichSuggestions, String> {
     let q = query.trim().to_string();
     if q.is_empty() {
         return Ok(RichSuggestions {
@@ -297,13 +301,20 @@ async fn get_album(
     let c = &state.http;
     let detail = if id.starts_with("MPREb_") || id.starts_with("OLAK5uy_") {
         innertube::get_album_detail(c, &id).await
-    } else if let Some(sd) = saavn::get_album_detail(c, &id).await.filter(|d| !d.tracks.is_empty()) {
+    } else if let Some(sd) = saavn::get_album_detail(c, &id)
+        .await
+        .filter(|d| !d.tracks.is_empty())
+    {
         Some(sd)
     } else {
         // Resolve Apple Music RSS album cards straight on YouTube Music
-        let q = format!("{} {}", title.unwrap_or_default(), subtitle.unwrap_or_default())
-            .trim()
-            .to_string();
+        let q = format!(
+            "{} {}",
+            title.unwrap_or_default(),
+            subtitle.unwrap_or_default()
+        )
+        .trim()
+        .to_string();
         let found = innertube::search_albums(c, &q, 1).await;
         if let Some(first) = found.first() {
             innertube::get_album_detail(c, &first.id).await
@@ -432,9 +443,26 @@ async fn prefetch_track(state: State<'_, AppState>, track: Track) -> Result<(), 
 
 #[tauri::command]
 async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), String> {
-    let stream = resolve_fastest_stream(&state, &track)
-        .await
-        .ok_or_else(|| "No playable stream found on InnerTube or JioSaavn".to_string())?;
+    // A request is current only until the next user intent, regardless of
+    // how long media preparation takes. This is a control boundary, not a
+    // change to any provider's access mechanism.
+    let revision = {
+        let mut rev = state
+            .play_revision
+            .lock()
+            .map_err(|_| "Playback state unavailable")?;
+        *rev = rev.wrapping_add(1);
+        *rev
+    };
+    let result = resolve_fastest_stream(&state, &track).await;
+    let rev = state
+        .play_revision
+        .lock()
+        .map_err(|_| "Playback state unavailable")?;
+    if *rev != revision {
+        return Ok(());
+    }
+    let stream = result.ok_or_else(|| "No playable stream found".to_string())?;
 
     let duration = if track.duration == 0 && stream.duration_sec > 0 {
         stream.duration_sec
@@ -451,6 +479,7 @@ async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), Stri
         duration as f64,
     );
 
+    drop(rev);
     let mut history_entry = track;
     history_entry.bitrate_kbps = Some(stream.bitrate_kbps);
     history_entry.duration = duration;
@@ -476,7 +505,10 @@ fn audio_seek(state: State<'_, AppState>, seconds: f64) {
 
 #[tauri::command]
 fn audio_stop(state: State<'_, AppState>) {
-    state.audio.stop();
+    if let Ok(mut rev) = state.play_revision.lock() {
+        *rev = rev.wrapping_add(1);
+        state.audio.stop();
+    }
 }
 
 #[tauri::command]
@@ -515,7 +547,11 @@ struct CacheStats {
 #[tauri::command]
 fn get_cache_stats(state: State<'_, AppState>) -> CacheStats {
     let (entries, db_bytes) = state.db.cache_stats();
-    let stream_entries = state.stream_cache.lock().map(|m| m.len() as u64).unwrap_or(0);
+    let stream_entries = state
+        .stream_cache
+        .lock()
+        .map(|m| m.len() as u64)
+        .unwrap_or(0);
     CacheStats {
         entries,
         db_bytes,
@@ -564,13 +600,15 @@ pub fn run() {
                 db,
                 audio,
                 stream_cache: Arc::new(Mutex::new(HashMap::new())),
+                play_revision: Mutex::new(0),
             });
 
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
                 {
-                    let _ = window_vibrancy::apply_mica(&window, Some(true))
-                        .or_else(|_| window_vibrancy::apply_acrylic(&window, Some((10, 10, 12, 200))));
+                    let _ = window_vibrancy::apply_mica(&window, Some(true)).or_else(|_| {
+                        window_vibrancy::apply_acrylic(&window, Some((10, 10, 12, 200)))
+                    });
                 }
                 #[cfg(target_os = "macos")]
                 {

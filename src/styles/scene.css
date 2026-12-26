@@ -1,0 +1,119 @@
+:root {
+  --vy-base: #101010;
+  --vy-ink: #f8f8f8;
+  --vy-soft: #c9c9c9;
+  --vy-accent: #ff4165;
+  --vy-line: #ffffff17;
+  --sidebar-w: 260px;
+  --panel-w: 332px;
+  --gutter: 40px;
+
+  --pc-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (max-width: 1279px) {
+  :root {
+    --sidebar-w: 220px;
+    --gutter: 28px;
+    --panel-w: 300px;
+  }
+}
+html,
+body,
+#root {
+  background: var(--vy-base);
+  color: var(--vy-ink);
+  font-family: var(--font-family);
+  font-size: 14px;
+  user-select: text;
+}
+html[data-vy-theme='light'] {
+  color-scheme: light;
+  --vy-base: #f7f7f7;
+  --vy-ink: #191919;
+  --vy-soft: #555;
+  --vy-line: #00000018;
+}
+input,
+select {
+  font: inherit;
+}
+button {
+  touch-action: manipulation;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+a,
+button,
+input,
+select {
+  outline-offset: 4px;
+}
+.vy-scene-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  isolation: isolate;
+  background: #171719;
+}
+.vy-mesh-field {
+  position: absolute;
+  inset: -14%;
+  background-size: 100% 100%;
+  background-position: center;
+  animation: pc-mesh-drift 28s ease-in-out infinite alternate;
+}
+.vy-mesh-field + .vy-mesh-field {
+  animation:
+    pc-field-enter 0.85s ease-out,
+    pc-mesh-drift 28s ease-in-out infinite alternate;
+}
+.vy-mesh-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, rgb(9 10 13 / 0.7), rgb(9 10 13 / 0.62) 40%, rgb(9 10 13 / 0.76));
+}
+.vy-scene-ambient[data-scope='stage'] .vy-mesh-field {
+  inset: -24%;
+  animation-duration: 26s;
+}
+.vy-scene-ambient[data-scope='stage'] .vy-mesh-field + .vy-mesh-field {
+  animation-duration: 1.05s, 26s;
+}
+.vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
+  background: linear-gradient(
+    100deg,
+    rgba(5, 12, 20, 0.07),
+    rgba(5, 9, 16, 0.03) 39%,
+    rgba(10, 13, 20, 0.29) 65%,
+    rgba(9, 15, 24, 0.43)
+  );
+}
+.vy-scene-ambient[data-active='false'] .vy-mesh-field {
+  animation-play-state: paused !important;
+}
+html[data-vy-theme='light'] .vy-scene-ambient[data-scope='library'] .vy-mesh-shade {
+  background: #ffffffe0;
+}
+html[data-opaque] .vy-scene-ambient {
+  display: none;
+}
+@keyframes pc-field-enter {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pc-mesh-drift {
+  from {
+    transform: translate3d(-1%, 0, 0) scale(1.05);
+  }
+  to {
+    transform: translate3d(1.5%, -1%, 0) scale(1.1);
+  }
+}
