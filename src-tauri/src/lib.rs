@@ -6,6 +6,7 @@ mod lyrics;
 mod matcher;
 mod models;
 mod saavn;
+mod web_service;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -408,6 +409,50 @@ async fn get_artist(
 }
 
 #[tauri::command]
+async fn get_artist_motion(
+    state: State<'_, AppState>,
+    name: String,
+) -> Result<Option<serde_json::Value>, String> {
+    let key = format!("artist_motion_v1:{}", name.to_lowercase());
+    if let Some(cached) = state.db.get_cached(&key) {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&cached) {
+            return Ok(Some(value));
+        }
+    }
+    let result = apple::artist_motion_metadata(&state.http, &name).await;
+    if let Some(ref value) = result {
+        state.db.set_cached(&key, &value.to_string(), 86400);
+    }
+    Ok(result)
+}
+
+#[tauri::command]
+async fn get_artist_discography(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<serde_json::Value, String> {
+    if !id.starts_with("UC") {
+        return Err("Artist catalogue unavailable".into());
+    }
+    let key = format!("artist_discography_v1:{id}");
+    if let Some(cached) = state.db.get_cached(&key) {
+        if let Ok(value) = serde_json::from_str(&cached) {
+            return Ok(value);
+        }
+    }
+    let ((albums, a_partial), (singles, s_partial)) = tokio::join!(
+        innertube::get_artist_releases(&state.http, &id, false),
+        innertube::get_artist_releases(&state.http, &id, true),
+    );
+    let partial = a_partial || s_partial;
+    let result = serde_json::json!({"albums":albums,"singles":singles,"partial":partial});
+    if !partial {
+        state.db.set_cached(&key, &result.to_string(), 3600);
+    }
+    Ok(result)
+}
+
+#[tauri::command]
 fn get_genres() -> Vec<GenreCategory> {
     apple::default_genres()
 }
@@ -418,15 +463,26 @@ async fn get_lyrics(
     title: String,
     artist: String,
     duration: u64,
+    provider: Option<String>,
 ) -> Result<Option<LyricsPayload>, String> {
-    let key = format!("lyrics:{}:{}", title.to_lowercase(), artist.to_lowercase());
+    let provider = provider.as_deref().unwrap_or("");
+    let key = format!(
+        "lyrics_v2:{provider}:{}:{}:{duration}",
+        title.to_lowercase(),
+        artist.to_lowercase()
+    );
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(payload) = serde_json::from_str::<LyricsPayload>(&cached) {
             return Ok(Some(payload));
         }
     }
 
-    let found = lyrics::fetch_lyrics(&state.http, &title, &artist, duration).await;
+    let found = match provider {
+        "" => lyrics::fetch_lyrics(&state.http, &title, &artist, duration).await,
+        "lrclib" => lyrics::fetch_lrclib(&state.http, &title, &artist, duration).await,
+        "netease" => lyrics::fetch_netease(&state.http, &title, &artist).await,
+        _ => return Err("Unknown native lyrics provider".into()),
+    };
     if let Some(ref payload) = found {
         if let Ok(json) = serde_json::to_string(payload) {
             state.db.set_cached(&key, &json, 7 * 86_400);
@@ -630,8 +686,12 @@ pub fn run() {
             get_album,
             get_playlist,
             get_artist,
+            get_artist_discography,
+            get_artist_motion,
             get_genres,
             get_lyrics,
+            web_service::get_web_lyrics,
+            web_service::get_album_motion,
             prefetch_track,
             play_track,
             audio_pause,

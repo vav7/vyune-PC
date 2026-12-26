@@ -8,7 +8,13 @@ import type { Track } from '@/lib/types';
 import { playerStore } from '@/store/player';
 import { libraryStore } from '@/store/library';
 
-export function TrackRow(props: { track: Track; index?: number; queue?: Track[]; showAlbum?: boolean }) {
+export function TrackRow(props: {
+  track: Track;
+  index?: number;
+  queue?: Track[];
+  showAlbum?: boolean;
+  numbered?: boolean;
+}) {
   const isActive = () => playerStore.current()?.id === props.track.id;
   const isPlaying = () => isActive() && playerStore.playing();
   const liked = () => libraryStore.isFavorite(props.track.id);
@@ -31,20 +37,22 @@ export function TrackRow(props: { track: Track; index?: number; queue?: Track[];
 
   return (
     <div
-      onPointerEnter={() => playerStore.prefetchTrack(props.track)}
-      class={`vy-track-row group grid h-[58px] items-center gap-3.5 rounded-[10px] px-3 transition-colors duration-150 hover:bg-white/[0.075] ${
+      class={`vy-track-row pc-track-row group grid h-[58px] items-center gap-3.5 rounded-[10px] px-3 transition-colors duration-150 hover:bg-white/[0.075] ${
         props.showAlbum
           ? 'grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_auto_auto_44px]'
           : 'grid-cols-[auto_minmax(0,1fr)_auto_auto_44px]'
       } ${isActive() ? 'bg-white/[0.09]' : ''}`}
     >
       <button
+        data-numbered={!!props.numbered}
         type="button"
         onClick={onPlay}
         aria-label={isPlaying() ? `Pause ${props.track.title}` : `Play ${props.track.title}`}
         class="relative flex shrink-0 items-center justify-center rounded-[5px] focus-visible:outline-offset-2"
       >
-        <Artwork src={props.track.thumb} alt={props.track.title} size={40} class="rounded-[5px]" />
+        <Show when={!props.numbered} fallback={<span class="pc-track-number">{props.index}</span>}>
+          <Artwork src={props.track.thumb} alt={props.track.title} size={40} class="rounded-[5px]" />
+        </Show>
         <span
           class={`absolute inset-0 grid place-items-center rounded-[5px] bg-black/55 text-white transition-opacity ${
             isActive()

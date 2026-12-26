@@ -1,4 +1,7 @@
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createEffect, createResource, createSignal, For, Show } from 'solid-js';
+import { MotionArtwork } from '@/components/MotionArtwork';
+import { appearance } from '@/store/appearance';
+import { api } from '@/lib/api';
 import { Artwork } from '@/components/Artwork';
 import {
   Favorite,
@@ -38,6 +41,23 @@ export function FullScreenPlayer() {
     }
   });
 
+  const [albumMotion] = createResource(
+    () =>
+      uiStore.fullscreen() &&
+      view() === 'art' &&
+      p.lyricsOrigin() &&
+      !appearance.still() &&
+      p.current()?.album
+        ? { origin: p.lyricsOrigin(), track: p.current()! }
+        : false,
+    async ({ origin, track }) => {
+      try {
+        return { id: track.id, url: await api.getAlbumMotion(origin, track) };
+      } catch {
+        return null;
+      }
+    },
+  );
   let ttmlInput!: HTMLInputElement;
   let fileRevision = 0;
   createEffect(() => {
@@ -124,6 +144,12 @@ export function FullScreenPlayer() {
                 }}
               >
                 <Artwork src={track().thumb} alt={track().title} class="pc-stage-art" priority />
+                <Show
+                  when={view() === 'art' && albumMotion()?.id === track().id && albumMotion()?.url}
+                  keyed
+                >
+                  {(url) => <MotionArtwork class="pc-album-motion" url={url} poster={track().thumb} />}
+                </Show>
               </button>
               <Show when={view() !== 'lyrics' || reveal()}>
                 <div class="pc-stage-lyric-tools">
@@ -154,29 +180,72 @@ export function FullScreenPlayer() {
                       <Show when={sources()}>
                         <div class="pc-source-menu pc-reading-glass">
                           <strong>Lyrics source</strong>
-                          <p>
-                            <Check size={18} /> {p.lyrics()?.source || 'Automatic'}
-                          </p>
-                          <button class="pc-lyric-source-action" onClick={() => ttmlInput.click()}>
-                            Open timed TTML file
-                          </button>
-                          <Show when={p.localActive()}>
+                          <div class="pc-source-list" role="group" aria-label="Available providers">
                             <button
                               class="pc-lyric-source-action"
+                              aria-pressed={!p.lyricsSource() && !p.localActive()}
                               onClick={() => {
                                 fileRevision++;
-                                p.clearLocalLyrics();
+                                p.chooseLyricsSource('');
                                 setSources(false);
                               }}
                             >
-                              Use automatic lyrics
+                              <span>Automatic</span>
+                              <Show when={!p.lyricsSource() && !p.localActive()}>
+                                <Check size={16} />
+                              </Show>
                             </button>
+                            <For each={p.lyricProviders()}>
+                              {(provider) => (
+                                <button
+                                  class="pc-lyric-source-action"
+                                  disabled={!provider.configured}
+                                  aria-pressed={p.lyricsSource() === provider.id && !p.localActive()}
+                                  title={
+                                    !provider.configured
+                                      ? 'Connect your lyrics service in Settings'
+                                      : undefined
+                                  }
+                                  onClick={() => {
+                                    fileRevision++;
+                                    p.chooseLyricsSource(provider.id);
+                                    setSources(false);
+                                  }}
+                                >
+                                  <span>{provider.label}</span>
+                                  <Show when={p.lyricsSource() === provider.id && !p.localActive()}>
+                                    <Check size={16} />
+                                  </Show>
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                          <button
+                            class="pc-lyric-source-action pc-source-local"
+                            onClick={() => ttmlInput.click()}
+                          >
+                            <span>Open timed TTML file</span>
+                            <Show when={p.localActive()}>
+                              <Check size={16} />
+                            </Show>
+                          </button>
+                          <Show when={!p.lyricsOrigin()}>
+                            <small>
+                              Connect your VyuneHD lyrics service in Settings for more sources.
+                            </small>
                           </Show>
                         </div>
                       </Show>
                     </div>
                   </div>
-                  <small>{p.lyrics()?.source || 'Automatic'}</small>
+                  <small>
+                    {p.lyrics()?.source ||
+                      (p.lyricsLoading()
+                        ? 'Loading…'
+                        : p.lyricsSource()
+                          ? 'No lyrics from source'
+                          : 'Automatic')}
+                  </small>
                 </div>
               </Show>
             </div>

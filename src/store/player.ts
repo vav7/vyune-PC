@@ -1,7 +1,7 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { api } from '@/lib/api';
-import { readTtml } from '@/lib/timedLyrics';
-import type { LyricsPayload, Track } from '@/lib/types';
+import { createLyricsStore } from './lyrics';
+import type { Track } from '@/lib/types';
 import { uiStore } from './ui';
 import { libraryStore } from './library';
 
@@ -34,29 +34,11 @@ let playRevision = 0,
   observedAt = 0,
   observedPosition = 0,
   seekGuardUntil = 0;
-const [providerLyrics, setLyrics] = createSignal<LyricsPayload | null>(null);
-const [providerLoading, setLyricsLoading] = createSignal<boolean>(false);
-
 const prefetched = new Set<string>();
 if (typeof window !== 'undefined') {
   window.addEventListener('vyune:cache-cleared', () => prefetched.clear());
 }
 let lastVolume = 0.85;
-let lyricsRequestId = 0;
-const [localLyrics, setLocalLyrics] = createSignal<{ trackId: string; payload: LyricsPayload } | null>(
-  null,
-);
-const localActive = () =>
-  localLyrics()?.trackId === current()?.id ? localLyrics()?.payload : undefined;
-const lyrics = () => localActive() ?? providerLyrics();
-const lyricsLoading = () => !localActive() && providerLoading();
-function useLocalLyrics(trackId: string, payload: LyricsPayload) {
-  if (current()?.id === trackId) setLocalLyrics({ trackId, payload });
-}
-function clearLocalLyrics() {
-  setLocalLyrics(null);
-}
-
 let initialized = false;
 
 function prefetchTrack(track: Track) {
@@ -74,24 +56,7 @@ const current = (): Track | null => {
   return i >= 0 && i < q.length ? q[i] : null;
 };
 
-async function loadLyricsFor(track: Track) {
-  const reqId = ++lyricsRequestId;
-  setLyrics(null);
-  setLyricsLoading(true);
-  try {
-    const artist = track.artists[0] ?? '';
-    const res = await api.getLyrics(track.title, artist, track.duration);
-    if (reqId === lyricsRequestId) {
-      const timed = res?.ttml ? readTtml(res.ttml) : null;
-      setLyrics(timed && res ? { ...res, synced: true, lines: timed.lines } : res);
-    }
-  } catch {
-    if (reqId === lyricsRequestId) setLyrics(null);
-  } finally {
-    if (reqId === lyricsRequestId) setLyricsLoading(false);
-  }
-}
-
+const lyricStore = createLyricsStore(current);
 let radioLoadedFor: string | null = null;
 
 async function extendWithRadio(track: Track, revision: number) {
@@ -132,7 +97,7 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
 
   try {
     const playback = api.playTrack(track);
-    void loadLyricsFor(track);
+    void lyricStore.loadLyricsFor(track);
     await playback;
     if (revision !== playRevision) return;
     if (!wantsPlay) await api.pause();
@@ -192,9 +157,8 @@ function moveInQueue(from: number, to: number) {
   else if (from > active && to <= active) setIndex(active + 1);
 }
 function clearQueue() {
-  clearLocalLyrics();
+  lyricStore.reset();
   ++playRevision;
-  ++lyricsRequestId;
   wantsPlay = false;
   setQueue([]);
   setIndex(-1);
@@ -202,8 +166,6 @@ function clearQueue() {
   setPositionSec(0);
   setVisualPosition(0);
   setDurationSec(0);
-  setLyrics(null);
-  setLyricsLoading(false);
   void api.stop();
 }
 function removeFromQueue(idx: number) {
@@ -359,11 +321,7 @@ export const playerStore = {
   muted,
   shuffle,
   repeat,
-  lyrics,
-  useLocalLyrics,
-  clearLocalLyrics,
-  localActive,
-  lyricsLoading,
+  ...lyricStore.controls,
   prefetchTrack,
   playTrack,
   playAt,

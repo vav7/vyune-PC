@@ -1,0 +1,85 @@
+import { For, Show, type JSX } from 'solid-js';
+import { Artwork } from './Artwork';
+import { TrackRow } from './TrackRow';
+import { Play, Shuffle } from './symbols/SfIcons';
+import { playerStore } from '@/store/player';
+import type { Track } from '@/lib/types';
+
+export function ReleaseActions(props: { tracks: Track[] }) {
+  function play(shuffle = false) {
+    const list = [...props.tracks];
+    if (shuffle)
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+    if (list.length) void playerStore.playTrack(list[0], list);
+  }
+  return (
+    <div class="pc-release-actions">
+      <button
+        type="button"
+        class="pc-release-play"
+        disabled={!props.tracks.length}
+        onClick={() => play()}
+      >
+        <Play size={17} fill="currentColor" />
+        Play
+      </button>
+      <button
+        type="button"
+        class="pc-release-shuffle pc-control-glass"
+        disabled={!props.tracks.length}
+        onClick={() => play(true)}
+      >
+        <Shuffle size={17} />
+        Shuffle
+      </button>
+    </div>
+  );
+}
+export function ReleaseDetail(props: {
+  title: string;
+  thumb?: string | null;
+  credit: JSX.Element;
+  meta?: string;
+  tracks: Track[];
+  album?: boolean;
+}) {
+  const minutes = () =>
+    Math.floor(props.tracks.reduce((sum, t) => sum + Math.max(0, t.duration || 0), 0) / 60);
+  return (
+    <article class="pc-catalog pc-release-detail">
+      <header class="pc-release-header">
+        <Artwork src={props.thumb} alt={props.title} class="pc-release-cover" priority />
+        <div class="pc-release-copy">
+          <h1>{props.title}</h1>
+          <div class="pc-release-credit">{props.credit}</div>
+          <Show when={props.meta}>
+            <p class="pc-release-meta">{props.meta}</p>
+          </Show>
+          <ReleaseActions tracks={props.tracks} />
+        </div>
+      </header>
+      <section class="pc-release-tracks">
+        <Show when={props.tracks.length} fallback={<div class="pc-empty">No tracks available.</div>}>
+          <For each={props.tracks}>
+            {(track, index) => (
+              <TrackRow
+                track={track}
+                queue={props.tracks}
+                index={index() + 1}
+                numbered={props.album}
+                showAlbum={!props.album}
+              />
+            )}
+          </For>
+          <p class="pc-release-count">
+            {props.tracks.length} {props.tracks.length === 1 ? 'song' : 'songs'}
+            <Show when={minutes() > 0}>{', ' + minutes() + ' min'}</Show>
+          </p>
+        </Show>
+      </section>
+    </article>
+  );
+}

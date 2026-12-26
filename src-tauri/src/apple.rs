@@ -82,3 +82,117 @@ pub fn default_genres() -> Vec<GenreCategory> {
         GenreCategory { id: "kpop".into(), title: "K-Pop".into(), query: "kpop top hits".into(), color: "#9c36b5".into() },
     ]
 }
+
+// Read Apple artist-page artwork metadata only. Exact-name match avoids showing
+// another artist's video. Do not retrieve streams here.
+pub async fn artist_motion_metadata(client: &Client, artist_name: &str) -> Option<Value> {
+    let result: Value = client
+        .get("https://itunes.apple.com/search")
+        .query(&[
+            ("term", artist_name),
+            ("entity", "musicArtist"),
+            ("limit", "10"),
+        ])
+        .header("User-Agent", UA)
+        .timeout(Duration::from_secs(4))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    let normal = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let artist = result["results"].as_array()?.iter().find(|row| {
+        row["artistName"]
+            .as_str()
+            .map(|name| normal(name) == normal(artist_name))
+            .unwrap_or(false)
+    })?;
+    let url = reqwest::Url::parse(artist["artistLinkUrl"].as_str()?).ok()?;
+    if url.scheme() != "https" || url.host_str() != Some("music.apple.com") {
+        return None;
+    }
+    let mut response = client
+        .get(url)
+        .header("User-Agent", UA)
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if bytes.len() + chunk.len() > 8_000_000 {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let html = String::from_utf8(bytes).ok()?;
+    parse_artist_motion_page(&html)
+}
+fn parse_artist_motion_page(html: &str) -> Option<Value> {
+    let marker = html.find("id=\"serialized-server-data\"")?;
+    let begin = marker + html[marker..].find('>')? + 1;
+    let end = begin + html[begin..].find("</script>")?;
+    let json: Value = serde_json::from_str(&html[begin..end]).ok()?;
+    let header = find_artist_header(&json, 0)?;
+    let wide = &header["wideVideoArtwork"]["dictionary"];
+    let square = &header["videoArtwork"]["dictionary"];
+    let clip = wide["motionArtistWide16x9"]
+        .as_object()
+        .or_else(|| wide["motionArtistFullscreen16x9"].as_object())
+        .or_else(|| square["motionArtistSquare1x1"].as_object())?;
+    let video = clip.get("video")?.as_str()?;
+    let u = reqwest::Url::parse(video).ok()?;
+    let host = u.host_str()?;
+    if u.scheme() != "https" || !host.ends_with(".mzstatic.com") {
+        return None;
+    }
+    let frame = clip.get("previewFrame").and_then(|f| {
+        let width = f["width"].as_u64().unwrap_or(1600).max(1);
+        let height = f["height"].as_u64().unwrap_or(900);
+        let h = (1600 * height / width).max(1);
+        f["url"].as_str().map(|s| {
+            s.replace("{w}", "1600")
+                .replace("{h}", &h.to_string())
+                .replace("{f}", "jpg")
+                .replace("{c}", "bb")
+        })
+    });
+    let logo = &header["artistLogo"]["dictionary"];
+    let logo_url = logo["url"].as_str().map(|s| {
+        let width = logo["width"].as_u64().unwrap_or(800).max(1);
+        let height = logo["height"].as_u64().unwrap_or(240);
+        s.replace("{w}", "800")
+            .replace("{h}", &(800 * height / width).max(1).to_string())
+            .replace("{f}", "png")
+            .replace("{c}", "bb")
+    });
+    Some(serde_json::json!({"motion":video,"preview":frame,"logo":logo_url}))
+}
+fn find_artist_header(node: &Value, depth: usize) -> Option<&Value> {
+    if depth > 40 {
+        return None;
+    }
+    if node.get("artistLogo").is_some()
+        || (node.get("title").is_some()
+            && (node.get("wideVideoArtwork").is_some() || node.get("videoArtwork").is_some()))
+    {
+        return Some(node);
+    }
+    match node {
+        Value::Array(items) => items.iter().find_map(|v| find_artist_header(v, depth + 1)),
+        Value::Object(items) => items
+            .values()
+            .find_map(|v| find_artist_header(v, depth + 1)),
+        _ => None,
+    }
+}

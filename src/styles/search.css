@@ -17,9 +17,9 @@
   height: 45px;
   border-radius: 999px;
   padding: 0 14px;
-  background: rgb(24 24 24 / 0.66);
+  background: linear-gradient(160deg, #ffffff0b, transparent), rgb(16 16 18 / 0.44);
   border: 1px solid #ffffff35;
-  backdrop-filter: blur(17px) saturate(145%);
+  backdrop-filter: blur(17px) saturate(155%);
   color: var(--vy-ink);
   margin-bottom: 20px;
 }

@@ -230,41 +230,29 @@ html[data-still] .pc-queue-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.pc-artist-banner {
-  min-height: clamp(330px, 56vh, 640px);
-  margin-inline: -24px;
-  isolation: isolate;
-}
-.pc-artist-banner img {
-  opacity: 1 !important;
-}
-.pc-artist-banner h1 {
-  font-size: clamp(38px, 5vw, 70px);
-}
+/* Artwork plane extends behind the sidebar; hero is an independent crisp fallback. */
 .pc-artist-plane {
   position: absolute;
   inset: 0 0 auto;
   width: 100%;
-  height: clamp(350px, 68vh, 760px);
+  height: clamp(360px, 65vh, 660px);
   object-fit: cover;
-  object-position: center 32%;
-  mask-image: linear-gradient(#000 0%, #000 25%, #000b 64%, transparent 100%);
-  filter: brightness(0.76);
+  object-position: center 31%;
+  mask-image: linear-gradient(#000 0%, #000 33%, #000b 65%, transparent 100%);
 }
 .vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
-  background: linear-gradient(180deg, #08090b55, rgba(8, 9, 12, 0.66) 70%, #08090bba);
+  background: linear-gradient(180deg, #08090b16 0%, #08090b35 28%, #08090b9e 62%, #08090bc2 100%);
+}
+html[data-vy-theme='light'] .vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
+  background: linear-gradient(180deg, #08090b17 0%, #08090b44 27%, #f7f7f7d9 66%, #f7f7f7 100%);
 }
 html:not([data-opaque]) .pc-artist-cover-source {
-  opacity: 0 !important;
+  opacity: 0;
   pointer-events: none;
 }
-.pc-artist-hero-shade {
-  background: linear-gradient(90deg, #0004, transparent 80%);
-}
 html[data-opaque] .pc-artist-cover-source {
-  opacity: 0.75 !important;
+  opacity: 1;
 }
-
 html:has(.vy-frame[data-sidebar='hidden']) .pc-dock {
   left: 50%;
   width: min(668px, calc(100% - 32px));
@@ -292,4 +280,40 @@ html:has(.vy-frame[data-sidebar='hidden']) .pc-dock {
 .pc-stage:has(.pc-focus-lyrics):not([data-reveal='true']) .pc-stage-tools button:last-child {
   opacity: 0;
   pointer-events: none;
+}
+
+/* One artwork video layer covers the entire native window, including sidebar. */
+.pc-artist-motion-plane {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: min(100vh, 66vw);
+  min-height: clamp(360px, 65vh, 660px);
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(#000 0%, #000 30%, #0009 49%, #0002 68%, transparent 86%);
+}
+.pc-artist-motion-plane :is(video, img) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+}
+.pc-artist-motion-plane video {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.pc-artist-motion-plane[data-ready='true'] video {
+  opacity: 1;
+}
+html[data-still] .pc-artist-motion-plane video {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-artist-motion-plane video {
+    opacity: 0;
+    transition: none;
+  }
 }

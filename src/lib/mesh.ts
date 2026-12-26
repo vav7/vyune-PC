@@ -41,52 +41,6 @@ export function paletteOf(data: Uint8ClampedArray) {
   });
 }
 
-// Spatial mesh, sampled once from the same 64px decoded cover. Local hue
-// clusters preserve the position of colored areas instead of averaging the
-// entire sleeve into a single muddy hue. True monochrome remains neutral.
-export function meshOf(data: Uint8ClampedArray, width = 64, height = 64): string[] {
-  const tones: string[] = [];
-  for (let y = 0; y < 3; y++)
-    for (let x = 0; x < 3; x++) {
-      const pixels: number[] = [];
-      let light = 0,
-        n = 0;
-      for (let row = Math.floor((y * height) / 3); row < Math.floor(((y + 1) * height) / 3); row++)
-        for (let col = Math.floor((x * width) / 3); col < Math.floor(((x + 1) * width) / 3); col++) {
-          const i = (row * width + col) * 4;
-          if (data[i + 3]! < 192) continue;
-          pixels.push(data[i]!, data[i + 1]!, data[i + 2]!, data[i + 3]!);
-          light += (0.2126 * data[i]! + 0.7152 * data[i + 1]! + 0.0722 * data[i + 2]!) / 255;
-          n++;
-        }
-      const source = paletteOf(new Uint8ClampedArray(pixels))[0]!;
-      const [, l, c, h] = source.match(/oklch\(([^ ]+) ([^ ]+) ([^ )]+)\)/) || [];
-      const lum = n ? light / n : 0;
-      const L = Math.max(0.21, Math.min(0.76, 0.27 + lum * 0.5 + (Number(l) - 0.55) * 0.26));
-      const C = Math.max(0, Math.min(0.22, Number(c) * 0.87));
-      tones.push('oklch(' + L.toFixed(3) + ' ' + C.toFixed(3) + ' ' + h + ')');
-    }
-  return tones;
-}
-/**
- * The approved Salon Crystal field: preserve its nine original anchors
- * verbatim in position and hue, gently increase chroma and tonal range.
- * No new color pools, averages or palette reordering.
- */
-export function polishedCrystalMesh(mesh: string[], strength = 1): string[] {
-  const k = Math.max(0, Math.min(1, strength));
-  if (k === 0) return [...mesh];
-  return mesh.map((tone) => {
-    const m = tone.match(/^oklch\(([^ ]+) ([^ ]+) ([^ )]+)\)$/);
-    if (!m) return tone;
-    const L = Number(m[1]),
-      C = Number(m[2]),
-      H = m[3];
-    const polishedL = Math.max(0.18, Math.min(0.79, 0.5 + (L - 0.5) * (1 + 0.045 * k)));
-    const polishedC = Math.max(0, Math.min(0.24, C * (1 + 0.08 * k)));
-    return 'oklch(' + polishedL.toFixed(4) + ' ' + polishedC.toFixed(4) + ' ' + H + ')';
-  });
-}
 /**
  * Sample actual cover luminance and hue through a Gaussian local aperture,
  * not the most saturated hue in each tile. This retains pale highlights,
@@ -168,8 +122,8 @@ export function radianceOf(data: Uint8ClampedArray, width = 64, height = 64): st
       }
       const chroma = Math.hypot(A, B);
       // Soft exposure rolloff; deeper shadows, clean highlights.
-      const light = Math.max(0.13, Math.min(0.84, 0.085 + 0.91 * L));
-      const C = chroma < 0.005 ? 0 : Math.min(0.19, chroma * 1.1);
+      const light = Math.max(0.13, Math.min(0.84, 0.075 + 0.94 * L));
+      const C = chroma < 0.005 ? 0 : Math.min(0.21, chroma * 1.18);
       const H = C === 0 ? 0 : ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360;
       out.push('oklch(' + light.toFixed(4) + ' ' + C.toFixed(4) + ' ' + H.toFixed(2) + ')');
     }

@@ -1,160 +1,240 @@
-import { createEffect, createResource, createSignal, onCleanup, For, Show } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, onCleanup, For, Show } from 'solid-js';
 import { useParams, useSearchParams } from '@solidjs/router';
-import { Play, Shuffle } from '@/components/symbols/SfIcons';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
+import { ReleaseActions } from '@/components/ReleaseDetail';
 import { appearance } from '@/store/appearance';
 import { api } from '@/lib/api';
-import { playerStore } from '@/store/player';
+import { orderedReleases, releaseYear } from '@/lib/discography';
+import type { MediaCard as Release } from '@/lib/types';
 
+function ReleaseGrid(props: { title: string; items: Release[]; expanded?: boolean }) {
+  const [all, setAll] = createSignal(false);
+  createEffect(() => {
+    props.items[0]?.id;
+    setAll(false);
+  });
+  return (
+    <Show when={props.items.length}>
+      <section class="pc-artist-section">
+        <div class="pc-section-heading">
+          <h2>{props.title}</h2>
+          <Show when={!props.expanded && props.items.length > 12}>
+            <button
+              class="pc-section-link"
+              type="button"
+              aria-expanded={all()}
+              onClick={() => setAll((v) => !v)}
+            >
+              {all() ? 'Show fewer' : 'See all ' + props.items.length}
+            </button>
+          </Show>
+        </div>
+        <div class="pc-release-grid">
+          <For each={all() || props.expanded ? props.items : props.items.slice(0, 12)}>
+            {(item) => <MediaCard item={item} />}
+          </For>
+        </div>
+      </section>
+    </Show>
+  );
+}
 export default function ArtistPage() {
   const params = useParams();
   const [search] = useSearchParams();
-  const [showFullBio, setShowFullBio] = createSignal(false);
-
-  const [artist] = createResource(
+  const [showFullBio, setShowFullBio] = createSignal(false),
+    [showAllSongs, setShowAllSongs] = createSignal(false),
+    [logoFailed, setLogoFailed] = createSignal(false);
+  const [artist, { refetch }] = createResource(
     () => ({ id: params.id ?? '', name: typeof search.name === 'string' ? search.name : '' }),
     (p) => api.getArtist(p.id, p.name || undefined),
   );
-
-  createEffect(() => appearance.setArtistArt(artist()?.banner || artist()?.thumb || null));
-  onCleanup(() => appearance.setArtistArt(null));
+  const [motion] = createResource(
+    () => (artist.state === 'ready' ? artist()?.name || false : false),
+    async (name) => {
+      try {
+        return { name, ...(await api.getArtistMotion(name)) };
+      } catch {
+        return null;
+      }
+    },
+  );
+  const [discography] = createResource(
+    () => (artist.state === 'ready' && artist()?.source === 'yt' ? artist()?.id || false : false),
+    async (id) => {
+      try {
+        return { id, ...(await api.getArtistDiscography(id)) };
+      } catch {
+        return { id, albums: [], singles: [], partial: true };
+      }
+    },
+  );
+  createEffect(() => {
+    params.id;
+    search.name;
+    setShowFullBio(false);
+    setShowAllSongs(false);
+    setLogoFailed(false);
+  });
+  createEffect(() => {
+    if (artist.state === 'ready') appearance.setArtistArt(artist()?.banner || artist()?.thumb || null);
+    else appearance.setArtistArt(null);
+  });
+  createEffect(() => {
+    const art = motion();
+    if (artist.state === 'ready' && art?.name === artist()?.name && art?.motion) {
+      appearance.setArtistMotion({ url: art.motion, poster: art.preview });
+      if (art.preview) appearance.setArtistArt(art.preview);
+    } else appearance.setArtistMotion(null);
+  });
+  onCleanup(() => {
+    appearance.setArtistArt(null);
+    appearance.setArtistMotion(null);
+  });
+  const albums = createMemo(() =>
+    orderedReleases([
+      ...(artist.state === 'ready' ? (artist()?.albums ?? []) : []),
+      ...(artist.state === 'ready' && discography()?.id === artist()?.id
+        ? (discography()?.albums ?? [])
+        : []),
+    ]),
+  );
+  const singles = createMemo(() => {
+    const ids = new Set(albums().map((a) => a.id));
+    return orderedReleases([
+      ...(artist.state === 'ready' ? (artist()?.singles ?? []) : []),
+      ...(artist.state === 'ready' && discography()?.id === artist()?.id
+        ? (discography()?.singles ?? [])
+        : []),
+    ]).filter((a) => !ids.has(a.id));
+  });
+  const latest = createMemo(() => orderedReleases([...albums(), ...singles()])[0]);
   return (
-    <div class="flex flex-col gap-8 pb-28">
+    <article class="pc-artist-page">
       <Show
-        when={artist()}
+        when={artist.state !== 'errored'}
         fallback={
-          <div class="flex flex-col gap-6 px-6 pt-4">
-            <div class="h-[300px] w-full animate-pulse rounded-[16px] bg-white/[0.05]" />
-            <div class="grid gap-2">
-              <For each={[1, 2, 3, 4, 5]}>
-                {() => <div class="h-14 animate-pulse rounded-[8px] bg-white/[0.05]" />}
-              </For>
-            </div>
+          <div class="pc-empty">
+            <h1>Artist unavailable</h1>
+            <button class="vy-btn" onClick={() => void refetch()}>
+              Try again
+            </button>
           </div>
         }
       >
-        {(data) => (
-          <>
-            {/* Apple Music–inspired wide hero banner */}
-            <header class="pc-artist-banner relative flex items-end overflow-hidden px-7 pb-7">
-              <Show when={data().banner || data().thumb}>
-                <img
-                  src={(data().banner || data().thumb)!}
-                  alt={data().name}
-                  class="pc-artist-cover-source absolute inset-0 size-full object-cover object-top"
-                  referrerPolicy="no-referrer"
-                />
-              </Show>
-              <div class="pc-artist-hero-shade absolute inset-0" />
-
-              <div class="relative z-10 flex w-full flex-wrap items-end justify-between gap-4">
-                <div class="min-w-0">
-                  <h1 class="text-[48px] leading-[1.02] font-bold tracking-[-0.035em] text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)]">
-                    {data().name}
-                  </h1>
-                  <Show when={data().followers}>
-                    <p class="mt-2 text-[13.5px] font-medium text-white/78">{data().followers}</p>
+        <Show
+          when={artist()}
+          fallback={
+            <div class="pc-artist-loading" role="status">
+              <div />
+              <p>Loading artist…</p>
+            </div>
+          }
+        >
+          {(data) => (
+            <>
+              <header class="pc-artist-banner" data-motion={!!appearance.artistMotion()}>
+                <Show when={data().banner || data().thumb}>
+                  <img
+                    class="pc-artist-cover-source"
+                    src={(data().banner || data().thumb)!}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                  />
+                </Show>
+                <div class="pc-artist-hero-shade" />
+                <div class="pc-artist-hero-content">
+                  <div>
+                    <h1>
+                      <Show
+                        when={motion()?.name === data().name && motion()?.logo && !logoFailed()}
+                        fallback={data().name}
+                      >
+                        <img
+                          class="pc-artist-wordmark"
+                          src={motion()!.logo!}
+                          alt={data().name}
+                          referrerPolicy="no-referrer"
+                          onError={() => setLogoFailed(true)}
+                        />
+                      </Show>
+                    </h1>
+                    <Show when={data().followers}>
+                      <p>{data().followers}</p>
+                    </Show>
+                  </div>
+                  <ReleaseActions tracks={data().topTracks} />
+                </div>
+              </header>
+              <div class="pc-catalog pc-artist-body">
+                <div class="pc-artist-overview" data-latest={!!latest()}>
+                  <Show when={data().topTracks.length}>
+                    <section class="pc-artist-section">
+                      <div class="pc-section-heading">
+                        <h2>Top Songs</h2>
+                        <Show when={data().topTracks.length > 6}>
+                          <button
+                            class="pc-section-link"
+                            aria-expanded={showAllSongs()}
+                            onClick={() => setShowAllSongs((v) => !v)}
+                          >
+                            {showAllSongs() ? 'Show fewer' : 'See all'}
+                          </button>
+                        </Show>
+                      </div>
+                      <div class="pc-artist-top">
+                        <For each={showAllSongs() ? data().topTracks : data().topTracks.slice(0, 6)}>
+                          {(track) => <TrackRow track={track} queue={data().topTracks} />}
+                        </For>
+                      </div>
+                    </section>
+                  </Show>
+                  <Show when={latest()}>
+                    {(item) => (
+                      <section class="pc-artist-section pc-latest-release">
+                        <h2>{releaseYear(item()) ? 'Latest Release' : 'Featured Release'}</h2>
+                        <MediaCard item={item()} />
+                      </section>
+                    )}
                   </Show>
                 </div>
-
-                <Show when={data().topTracks.length > 0}>
-                  <div class="flex items-center gap-2.5">
+                <ReleaseGrid title="Albums" items={albums()} />
+                <ReleaseGrid title="Singles & EPs" items={singles()} />
+                <Show when={discography.loading}>
+                  <p class="pc-release-meta" role="status">
+                    Loading more releases…
+                  </p>
+                </Show>
+                <Show
+                  when={
+                    artist.state === 'ready' &&
+                    discography()?.id === artist()?.id &&
+                    discography()?.partial
+                  }
+                >
+                  <p class="pc-release-meta">
+                    Showing available releases. Some catalogue pages could not be loaded.
+                  </p>
+                </Show>
+                <ReleaseGrid title="Similar Artists" items={data().relatedArtists ?? []} expanded />
+                <Show when={data().description}>
+                  <section class="pc-artist-section pc-artist-about">
+                    <h2>About</h2>
+                    <p classList={{ 'line-clamp-3': !showFullBio() }}>{data().description}</p>
                     <button
-                      type="button"
-                      class="vy-btn vy-btn-primary"
-                      onClick={() => void playerStore.playTrack(data().topTracks[0], data().topTracks)}
+                      class="pc-section-link"
+                      aria-expanded={showFullBio()}
+                      onClick={() => setShowFullBio((v) => !v)}
                     >
-                      <Play size={15} fill="currentColor" />
-                      Play
+                      {showFullBio() ? 'Show less' : 'Read more'}
                     </button>
-                    <button
-                      type="button"
-                      class="vy-btn"
-                      onClick={() => {
-                        const list = [...data().topTracks];
-                        for (let i = list.length - 1; i > 0; i--) {
-                          const j = Math.floor(Math.random() * (i + 1));
-                          [list[i], list[j]] = [list[j], list[i]];
-                        }
-                        void playerStore.playTrack(list[0], list);
-                      }}
-                    >
-                      <Shuffle size={15} />
-                      Shuffle
-                    </button>
-                  </div>
+                  </section>
                 </Show>
               </div>
-            </header>
-
-            <div class="flex flex-col gap-9 px-6">
-              {/* Top Songs */}
-              <Show when={data().topTracks.length > 0}>
-                <section class="flex flex-col gap-2">
-                  <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Top Songs</h2>
-                  <div class="flex flex-col gap-0.5">
-                    <For each={data().topTracks}>
-                      {(track) => <TrackRow track={track} queue={data().topTracks} showAlbum />}
-                    </For>
-                  </div>
-                </section>
-              </Show>
-
-              {/* Albums */}
-              <Show when={data().albums.length > 0}>
-                <section class="flex flex-col gap-3">
-                  <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Albums</h2>
-                  <div class="vy-shelf-row">
-                    <For each={data().albums}>{(item) => <MediaCard item={item} />}</For>
-                  </div>
-                </section>
-              </Show>
-
-              {/* Singles & EPs */}
-              <Show when={(data().singles?.length ?? 0) > 0}>
-                <section class="flex flex-col gap-3">
-                  <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Singles & EPs</h2>
-                  <div class="vy-shelf-row">
-                    <For each={data().singles}>{(item) => <MediaCard item={item} />}</For>
-                  </div>
-                </section>
-              </Show>
-
-              {/* Related Artists */}
-              <Show when={(data().relatedArtists?.length ?? 0) > 0}>
-                <section class="flex flex-col gap-3">
-                  <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Fans Also Like</h2>
-                  <div class="vy-shelf-row">
-                    <For each={data().relatedArtists}>
-                      {(item) => <MediaCard item={item} width={152} />}
-                    </For>
-                  </div>
-                </section>
-              </Show>
-
-              {/* About / Bio */}
-              <Show when={data().description}>
-                <section class="max-w-[740px] rounded-[14px] border border-white/10 bg-white/[0.04] p-5">
-                  <h2 class="mb-2 text-[17px] font-bold text-white">About {data().name}</h2>
-                  <p
-                    class={`text-[13.5px] leading-relaxed text-white/68 ${showFullBio() ? '' : 'line-clamp-3'}`}
-                  >
-                    {data().description}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setShowFullBio((v) => !v)}
-                    class="mt-2 text-[12px] font-semibold text-[#ff4f62] hover:underline"
-                  >
-                    {showFullBio() ? 'Show less' : 'Read more'}
-                  </button>
-                </section>
-              </Show>
-            </div>
-          </>
-        )}
+            </>
+          )}
+        </Show>
       </Show>
-    </div>
+    </article>
   );
 }

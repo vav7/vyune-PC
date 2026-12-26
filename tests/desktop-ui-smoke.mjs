@@ -117,17 +117,38 @@ const browser = await chromium.launch({
 });
 const evidence = { screens: [], checks: [], errors: [] };
 const externalRequests = [];
+const motionFixture = process.env.VY_MOTION_FIXTURE;
+const fakeArt = 'https://fixture-art.mzstatic.com/';
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
 page.setDefaultTimeout(15000);
-await page.route('**/*', (r) =>
-  r.request().url().startsWith(base)
-    ? r.continue()
-    : (externalRequests.push(r.request().url()), r.abort()),
-);
+await page.route('**/*', async (r) => {
+  const url = r.request().url();
+  if (url.startsWith(base)) return r.continue();
+  if (motionFixture && url.startsWith(fakeArt)) {
+    const file = new URL(url).pathname.slice(1);
+    const headers = { 'access-control-allow-origin': '*' };
+    if (file === 'master.m3u8')
+      return r.fulfill({
+        status: 200,
+        headers,
+        contentType: 'application/vnd.apple.mpegurl',
+        body: '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.42c01e"\nvariant.m3u8\n',
+      });
+    if (file === 'variant.m3u8' || /^clip-\d+\.ts$/.test(file))
+      return r.fulfill({
+        status: 200,
+        headers,
+        contentType: file.endsWith('.ts') ? 'video/mp2t' : 'application/vnd.apple.mpegurl',
+        body: await readFile(path.join(motionFixture, file)),
+      });
+  }
+  externalRequests.push(url);
+  return r.abort();
+});
 await page.emulateMedia({ reducedMotion: 'reduce' });
 page.on('pageerror', (e) => evidence.errors.push(e.message));
 await page.addInitScript(
-  ({ tracks, albums, cards, genres }) => {
+  ({ tracks, albums, cards, genres, motionFixture }) => {
     let next = 1;
     const callbacks = new Map(),
       listeners = new Map();
@@ -197,16 +218,56 @@ await page.addInitScript(
               thumb: tracks[2].thumb,
               tracks,
             };
+          case 'get_artist_motion':
+            return motionFixture
+              ? { motion: 'https://fixture-art.mzstatic.com/master.m3u8', preview: tracks[2].thumb }
+              : null;
+          case 'get_artist_discography':
+            return {
+              albums: [
+                {
+                  ...albums[0],
+                  id: 'extended-album',
+                  title: 'Extended release',
+                  subtitle: 'Album • 2027',
+                },
+              ],
+              singles: [
+                { ...albums[1], id: 'extra-single', title: 'Studio single', subtitle: 'Single • 2026' },
+              ],
+              partial: false,
+            };
           case 'get_artist':
             return {
               id: args.id,
-              source: 'fixture',
+              source: 'yt',
               name: 'Studio Demo',
               banner: tracks[2].thumb,
               thumb: tracks[2].thumb,
               topTracks: tracks,
               albums,
               relatedArtists: [],
+            };
+          case 'get_web_lyrics':
+            return {
+              primary: {
+                source: 'LyricsPlus fixture',
+                providerId: 'lyricsplus',
+                isSynced: true,
+                isWordSynced: true,
+                lines: [
+                  {
+                    timestamp: 10000,
+                    endtime: 14000,
+                    text: [{ text: 'Crystal horizon', timestamp: 10000, endtime: 14000 }],
+                  },
+                ],
+              },
+              ttml: '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="10s" end="14s"><span begin="10s" end="12s">Crystal </span><span begin="12s" end="14s">horizon</span></p></div></body></tt>',
+              providers: [
+                { id: 'lyricsplus', label: 'LyricsPlus', configured: true },
+                { id: 'musixmatch', label: 'Musixmatch', configured: false },
+              ],
             };
           case 'get_lyrics':
             return {
@@ -259,7 +320,7 @@ await page.addInitScript(
     };
     window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
   },
-  { tracks, albums, cards, genres },
+  { tracks, albums, cards, genres, motionFixture: !!motionFixture },
 );
 async function snap(name) {
   await page.waitForTimeout(180);
@@ -316,29 +377,27 @@ try {
     assert.ok(Math.abs(r.width - r.height) < 2);
     await snap('stage-art');
     await page.getByRole('button', { name: 'Lyrics source' }).click();
-    assert.ok(await page.locator('.pc-source-menu').getByText('Fixture lyrics').isVisible());
+    assert.ok(
+      await page.locator('.pc-stage-lyric-tools > small').getByText('Fixture lyrics').isVisible(),
+    );
+    assert.ok(await page.getByRole('button', { name: 'LRCLIB', exact: true }).isEnabled());
+    assert.ok(await page.getByRole('button', { name: 'LyricsPlus', exact: true }).isDisabled());
     await page.getByRole('button', { name: 'Lyrics source' }).click();
     await page.getByRole('button', { name: 'Lyrics', exact: true }).click();
     await page.locator('.pc-focus-lyrics').waitFor();
-    assert.ok(
-      parseFloat(
-        await page
-          .locator('.pc-lyrics-root[data-large=true] .pc-plain-lyrics button')
-          .first()
-          .evaluate((el) => getComputedStyle(el).fontSize),
-      ) >= 28,
+    await page.locator('.pc-am-host[data-ready=true] am-lyrics').waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('am-lyrics')?.shadowRoot?.querySelector('.lyrics-line'),
     );
     await snap('stage-lyrics');
     await page.getByRole('button', { name: 'Show player controls' }).click();
     const sample =
       '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="10s" end="14s"><span begin="10s" end="11s">Silver </span><span begin="11s" end="12s">horizons </span><span begin="12s" end="14s">unfold</span></p><p begin="14s" end="18s"><span begin="14s" end="16s">Quiet </span><span begin="16s" end="18s">colors</span></p></div></body></tt>';
-    await page
-      .locator('.pc-stage input[type=file]')
-      .setInputFiles({
-        name: 'original.ttml',
-        mimeType: 'application/ttml+xml',
-        buffer: Buffer.from(sample),
-      });
+    await page.locator('.pc-stage input[type=file]').setInputFiles({
+      name: 'original.ttml',
+      mimeType: 'application/ttml+xml',
+      buffer: Buffer.from(sample),
+    });
     await page.locator('.pc-am-host[data-ready=true] am-lyrics').waitFor();
     await page.waitForFunction(() =>
       document.querySelector('am-lyrics')?.shadowRoot?.querySelector('.lyrics-line'),
@@ -351,8 +410,17 @@ try {
     assert.deepEqual(externalRequests, []);
     const renderer = page.locator('am-lyrics');
     assert.equal(await renderer.evaluate((el) => el.lineMotion), 'instant');
+    const effects = () =>
+      renderer.evaluate((el) => {
+        const css = getComputedStyle(el);
+        return ['--am-lyrics-glow-radius', '--am-lyrics-character-rise-peak'].map((key) =>
+          css.getPropertyValue(key).trim(),
+        );
+      });
+    assert.deepEqual(await effects(), ['0px', '0px']);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.waitForFunction(() => document.querySelector('am-lyrics')?.lineMotion === 'staggered');
+    assert.deepEqual(await effects(), ['3.5px', '-1.5px']);
     await renderer.evaluate((el) =>
       el.dispatchEvent(new CustomEvent('line-click', { detail: { timestamp: 10500 } })),
     );
@@ -364,9 +432,9 @@ try {
     await page.getByRole('button', { name: 'Artwork', exact: true }).click();
     await page.getByRole('button', { name: 'Lyrics source' }).click();
     assert.equal(await renderer.count(), 0);
-    await page.getByRole('button', { name: 'Use automatic lyrics' }).click();
+    await page.getByRole('button', { name: 'Automatic', exact: true }).click();
     await page.getByRole('button', { name: 'Lyrics', exact: true }).click();
-    await page.locator('.pc-plain-lyrics button').first().waitFor();
+    await page.locator('.pc-am-host[data-ready=true] am-lyrics').waitFor();
     await page.getByRole('button', { name: 'Show player controls' }).click();
     await page.locator('.pc-revealed-controls').waitFor();
     await page.getByRole('button', { name: 'Artwork', exact: true }).click();
@@ -415,6 +483,76 @@ try {
     assert.equal(await q.inputValue(), '');
     assert.equal(await page.getByRole('heading', { name: 'Songs', exact: true }).count(), 0);
     await snap('search-cleared');
+  });
+  await check('Web provider bridge and source selection', async () => {
+    await page.goto(base + '/settings');
+    await page.getByLabel('VyuneHD lyrics service').fill('http://127.0.0.1:3000');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).click();
+    await page.getByRole('button', { name: 'Lyrics source' }).click();
+    // The fixture always returns LyricsPlus, even when another source was requested.
+    await page.getByRole('button', { name: 'lrc.red', exact: true }).click();
+    await page.getByText('No lyrics from source', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Lyrics source' }).click();
+    assert.ok(await page.getByRole('button', { name: 'Musixmatch', exact: true }).isDisabled());
+    await page.getByRole('button', { name: 'LyricsPlus', exact: true }).click();
+    await page.getByText('LyricsPlus fixture', { exact: true }).waitFor();
+    assert.ok(
+      await page.evaluate(() =>
+        window.__calls.some((x) => x.cmd === 'get_web_lyrics' && x.args.provider === 'lyricsplus'),
+      ),
+    );
+    await page.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await page.locator('.pc-am-host[data-ready=true] am-lyrics').waitFor();
+    await page.waitForFunction(() =>
+      document.querySelector('am-lyrics')?.shadowRoot?.textContent?.includes('Crystal'),
+    );
+    await snap('provider-hd');
+    await page.getByRole('button', { name: 'Exit full screen player' }).click();
+    await page.goto(base + '/settings');
+    await page.getByLabel('VyuneHD lyrics service').fill('');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+  });
+  await check('Artist discography and album tracks', async () => {
+    await page.goto(base + '/artist/UC-demo');
+    await page.getByRole('heading', { name: 'Studio Demo', exact: true }).waitFor();
+    await page.getByText('Extended release', { exact: true }).first().waitFor();
+    assert.ok(await page.getByRole('heading', { name: 'Albums', exact: true }).isVisible());
+    assert.ok(await page.getByRole('heading', { name: 'Singles & EPs', exact: true }).isVisible());
+    const topSongs = page.locator('.pc-artist-top .pc-track-row');
+    assert.equal(await topSongs.count(), 6);
+    await page.getByRole('button', { name: 'See all', exact: true }).click();
+    assert.equal(await topSongs.count(), tracks.length);
+    await page.getByRole('button', { name: 'Show fewer', exact: true }).click();
+    assert.equal(await topSongs.count(), 6);
+    if (motionFixture) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.locator('.pc-artist-motion-plane').waitFor();
+      const plane = await page.locator('.pc-artist-motion-plane').boundingBox();
+      assert.equal(plane.width, 1440);
+      await page.waitForFunction(
+        () => document.querySelector('.pc-artist-motion-plane video')?.currentTime > 0.15,
+        {},
+        { timeout: 12000 },
+      );
+      await snap('artist-motion');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForFunction(() => document.querySelector('.pc-artist-motion-plane video')?.paused);
+    }
+    await snap('artist');
+    await page
+      .locator('.pc-artist-page')
+      .getByRole('link', { name: /Extended release/ })
+      .last()
+      .click();
+    await page.locator('.pc-release-header').waitFor();
+    assert.equal(await page.locator('.pc-track-number').count(), tracks.length);
+    await snap('album');
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Play Glass Shore', exact: true }).click();
+    await page.getByRole('button', { name: 'Open full screen player for Glass Shore' }).waitFor();
   });
   await check('Compact desktop width', async () => {
     await page.setViewportSize({ width: 900, height: 620 });

@@ -89,6 +89,7 @@ export interface LyricLine {
 
 export interface LyricsPayload {
   source: string;
+  providerId?: string;
   synced: boolean;
   lines: LyricLine[];
   plain?: string | null;

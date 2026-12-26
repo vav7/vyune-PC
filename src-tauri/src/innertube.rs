@@ -1036,3 +1036,81 @@ pub async fn get_playlist_detail(client: &Client, playlist_id: &str) -> Option<P
         tracks,
     })
 }
+
+// Fetch catalogue metadata independently of the artist hero. Never resolve audio.
+pub async fn get_artist_releases(
+    client: &Client,
+    artist_id: &str,
+    singles: bool,
+) -> (Vec<MediaCard>, bool) {
+    if !artist_id.starts_with("UC") {
+        return (Vec::new(), false);
+    }
+    let mut body = json!({
+        "context": ytm_context(),
+        "browseId": format!("MPAD{artist_id}"),
+        "params": if singles { "ggMIegYIAhoCAQI=" } else { "ggMIegYIARoCAQI=" }
+    });
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let mut tokens = std::collections::HashSet::new();
+    for _ in 0..7 {
+        let Some(data) = post_ytm(client, "browse", body, 4).await else {
+            return (rows, true);
+        };
+        let mut continuation = None;
+        collect_release_cards(&data, &mut rows, &mut seen, &mut continuation);
+        if rows.len() > 200 {
+            rows.truncate(200);
+            return (rows, true);
+        }
+        let Some(token) = continuation else {
+            return (rows, false);
+        };
+        if !tokens.insert(token.clone()) || rows.len() >= 200 {
+            return (rows, true);
+        }
+        body = json!({"context":ytm_context(),"continuation":token});
+    }
+    (rows, true)
+}
+fn collect_release_cards(
+    node: &Value,
+    out: &mut Vec<MediaCard>,
+    seen: &mut std::collections::HashSet<String>,
+    continuation: &mut Option<String>,
+) {
+    if out.len() > 200 {
+        return;
+    }
+    if let Some(item) = node.get("musicTwoRowItemRenderer") {
+        if let Some(card) = parse_card_from_two_row(item, "album") {
+            if card.kind == "album" && seen.insert(card.id.clone()) {
+                out.push(card);
+            }
+        }
+        return;
+    }
+    if let Some(item) = node.get("continuationItemRenderer") {
+        if let Some(token) = item["continuationEndpoint"]["continuationCommand"]["token"]
+            .as_str()
+            .or_else(|| item["continuationEndpoint"]["browseEndpoint"]["continuation"].as_str())
+        {
+            *continuation = Some(token.to_string());
+        }
+        return;
+    }
+    match node {
+        Value::Array(items) => {
+            for item in items {
+                collect_release_cards(item, out, seen, continuation);
+            }
+        }
+        Value::Object(items) => {
+            for item in items.values() {
+                collect_release_cards(item, out, seen, continuation);
+            }
+        }
+        _ => {}
+    }
+}

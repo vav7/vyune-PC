@@ -1,7 +1,7 @@
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { playerStore as p } from '@/store/player';
 import { appearance } from '@/store/appearance';
-import { activeLine, readTtml } from '@/lib/timedLyrics';
+import { activeLine, readTtml, lineTtml } from '@/lib/timedLyrics';
 import { AmLyricsStage } from './AmLyricsStage';
 import type { LyricLine } from '@/lib/types';
 
@@ -81,8 +81,10 @@ function PlainLyrics(props: {
 }
 export function LyricsView(props: { large?: boolean }) {
   const ttml = createMemo(() => {
-    const raw = p.lyrics()?.ttml;
-    return raw && readTtml(raw) ? raw : null;
+    const sheet = p.lyrics();
+    const raw = sheet?.ttml;
+    if (raw && readTtml(raw)) return raw;
+    return sheet?.synced ? lineTtml(sheet.lines, p.durationSec()) : null;
   });
   return (
     <div class="pc-lyrics-root" data-large={!!props.large}>

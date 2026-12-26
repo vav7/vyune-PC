@@ -43,7 +43,7 @@ pub fn parse_lrc(raw: &str) -> Vec<LyricLine> {
     lines
 }
 
-async fn fetch_lrclib(
+pub async fn fetch_lrclib(
     client: &Client,
     title: &str,
     artist: &str,
@@ -142,7 +142,7 @@ async fn fetch_lrclib(
         })
 }
 
-async fn fetch_netease(client: &Client, title: &str, artist: &str) -> Option<LyricsPayload> {
+pub async fn fetch_netease(client: &Client, title: &str, artist: &str) -> Option<LyricsPayload> {
     let q = format!("{} {}", title, artist).trim().to_string();
     let search_res = client
         .get("https://music.xianqiao.wang/neteaseapiv2/search")

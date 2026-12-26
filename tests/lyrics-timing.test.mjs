@@ -26,3 +26,52 @@ test('TTML clock and offset expressions retain the original millisecond time', (
     assert.equal(parseTime(value), expected);
   for (const value of [null, '', 'bad', '12frames', '-1s']) assert.ok(Number.isNaN(parseTime(value)));
 });
+
+import { lineTtml } from '../src/lib/timedLyrics.ts';
+import { orderedReleases } from '../src/lib/discography.ts';
+import { selectSilentVariant, validArtworkPlaylist } from '../src/lib/motionArtwork.ts';
+test('line TTML escapes text without manufacturing word timing', () => {
+  const result = lineTtml(
+    [
+      { timeMs: 1000, text: 'A & B' },
+      { timeMs: 3000, text: 'C' },
+    ],
+    5,
+  );
+  assert.match(result, /<p begin="1s" end="3s">A &amp; B<\/p>/);
+  assert.doesNotMatch(result, /<span/);
+});
+test('discography deduplicates by ID while preserving separate editions', () => {
+  const make = (id, subtitle) => ({ id, subtitle, kind: 'album', title: 'Release', source: 'fixture' });
+  assert.deepEqual(
+    orderedReleases([make('a', '2020'), make('b', '2025'), make('a', '2020')]).map((x) => x.id),
+    ['b', 'a'],
+  );
+});
+test('motion artwork accepts only explicit video-only Apple CDN variants', () => {
+  const base = 'https://art.mzstatic.com/master.m3u8';
+  const master =
+    '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=50000,CODECS="avc1.64001e,mp4a.40.2"\naudio.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=60000,RESOLUTION=640x360,CODECS="avc1.64001e"\nvideo.m3u8';
+  assert.equal(selectSilentVariant(master, base), 'https://art.mzstatic.com/video.m3u8');
+  assert.equal(selectSilentVariant('#EXTM3U\n#EXTINF:1,\nsegment.ts', base), null);
+  assert.equal(
+    selectSilentVariant(
+      '#EXTM3U\n#EXT-X-STREAM-INF:AUDIO="main",CODECS="avc1.64001e"\nvideo.m3u8',
+      base,
+    ),
+    null,
+  );
+  assert.equal(selectSilentVariant(master, 'https://evil.example/master.m3u8'), null);
+});
+
+test('artwork playlists reject encrypted segments and foreign initialization files', () => {
+  const base = 'https://art.mzstatic.com/variant.m3u8';
+  const sample = '#EXTM3U\n#EXTINF:1,\nclip.ts\n';
+  assert.equal(validArtworkPlaylist(sample, base), true);
+  assert.equal(validArtworkPlaylist(sample + '#EXT-X-KEY:METHOD=SAMPLE-AES', base), false);
+  assert.equal(
+    validArtworkPlaylist(sample + '#EXT-X-MAP:URI="https://example.com/init.mp4"', base),
+    false,
+  );
+  assert.equal(validArtworkPlaylist(sample + 'https://example.com/clip.ts', base), false);
+});

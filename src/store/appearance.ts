@@ -2,7 +2,11 @@ import { createEffect, createSignal } from 'solid-js';
 const [light, setLight] = createSignal(localStorage.getItem('vy-theme') === 'light');
 const [opaque, setOpaque] = createSignal(localStorage.getItem('vy-opaque') === 'true');
 const [still, setStill] = createSignal(localStorage.getItem('vy-still') === 'true');
+const [artistMotion, setArtistMotion] = createSignal<{ url: string; poster?: string | null } | null>(
+  null,
+);
 const [artistArt, setArtistArt] = createSignal<string | null>(null);
+const [releaseArt, setReleaseArt] = createSignal<string | null>(null);
 const [fallbackArt, reportArt] = createSignal<string | null>(null);
 export const appearance = {
   light,
@@ -12,6 +16,10 @@ export const appearance = {
   still,
   setStill,
   artistArt,
+  artistMotion,
+  setArtistMotion,
+  releaseArt,
+  setReleaseArt,
   setArtistArt,
   fallbackArt,
   reportArt: (src?: string | null) => {

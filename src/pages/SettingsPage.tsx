@@ -3,6 +3,7 @@ import { Database, Trash2 } from 'lucide-solid';
 import { api } from '@/lib/api';
 import { clearSwr } from '@/lib/swr';
 import { libraryStore } from '@/store/library';
+import { playerStore } from '@/store/player';
 import { uiStore } from '@/store/ui';
 
 function formatBytes(bytes: number): string {
@@ -12,7 +13,12 @@ function formatBytes(bytes: number): string {
 }
 
 export default function SettingsPage() {
-  const [stats, setStats] = createSignal<{ entries: number; dbBytes: number; streamEntries: number } | null>(null);
+  const [stats, setStats] = createSignal<{
+    entries: number;
+    dbBytes: number;
+    streamEntries: number;
+  } | null>(null);
+  const [lyricsOrigin, setLyricsOrigin] = createSignal(playerStore.lyricsOrigin());
   const [busy, setBusy] = createSignal(false);
 
   const loadStats = async () => {
@@ -64,8 +70,40 @@ export default function SettingsPage() {
       <section class="flex flex-col gap-3 rounded-[16px] border border-white/10 bg-white/[0.04] p-5">
         <h2 class="text-[16px] font-semibold text-white">Audio Playback</h2>
         <p class="text-[13px] leading-relaxed text-white/65">
-          Plays the exact <strong class="text-white/90">YouTube Music (InnerTube)</strong> recording first so you never get a mismatched song.
-          JioSaavn acts strictly as a secondary fallback and only plays when title, artist, and duration all pass strict verification.
+          Plays the exact <strong class="text-white/90">YouTube Music (InnerTube)</strong> recording
+          first so you never get a mismatched song. JioSaavn acts strictly as a secondary fallback and
+          only plays when title, artist, and duration all pass strict verification.
+        </p>
+      </section>
+
+      <section class="pc-settings-section">
+        <h2>Lyrics sources</h2>
+        <label class="pc-lyrics-service-label" for="lyrics-service">
+          VyuneHD lyrics service
+        </label>
+        <div class="pc-service-row">
+          <input
+            id="lyrics-service"
+            type="url"
+            value={lyricsOrigin()}
+            placeholder="https://your-vyune-server.example"
+            onInput={(e) => setLyricsOrigin(e.currentTarget.value)}
+          />
+          <button
+            class="vy-btn"
+            onClick={() => {
+              if (playerStore.setLyricsOrigin(lyricsOrigin())) {
+                setLyricsOrigin(playerStore.lyricsOrigin());
+                uiStore.showToast('Lyrics preference saved');
+              } else uiStore.showToast('Enter an HTTPS or local service address');
+            }}
+          >
+            Save
+          </button>
+        </div>
+        <p class="pc-release-meta">
+          Use your existing web server for its full provider registry. Only song metadata is sent. Leave
+          blank for native LRCLIB and NetEase.
         </p>
       </section>
 
@@ -117,7 +155,8 @@ export default function SettingsPage() {
           </button>
         </div>
         <p class="text-[12px] text-white/45">
-          Clearing cache removes cached search results, artwork/feed metadata, lyrics, and stream URLs. Your Favorites stay untouched.
+          Clearing cache removes cached search results, artwork/feed metadata, lyrics, and stream URLs.
+          Your Favorites stay untouched.
         </p>
       </section>
     </div>

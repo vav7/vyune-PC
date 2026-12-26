@@ -5,7 +5,7 @@ Native desktop rebuild of **VYUNE** built with **Tauri v2 + SolidJS + Tailwind v
 ## Stack
 - **Shell & Backend:** Tauri v2 + Rust (`tokio`, `reqwest`, `rusqlite`, `symphonia`, `cpal`, `rtrb`, `des`, `window-vibrancy`)
 - **Frontend:** SolidJS + TypeScript + Tailwind CSS v4 + `@solidjs/router` + `lucide-solid` (built with `bun` + Vite)
-- **Standalone binary:** ~11 MB (no Bun/Node/Hono runtime or localhost server required)
+- **Standalone binary:** Core playback runs without a separate web server.
 
 ## Development
 ```sh
@@ -18,14 +18,30 @@ bun run tauri dev
 bun run tauri build --no-bundle
 ```
 
-## Roadmap (Phase by Phase)
-- [x] Phase 1: Clean Tauri v2 + SolidJS + Rust scaffold, JioSaavn 320 kbps playback, SQLite cache/favorites/history, synced lyrics, baseline Liquid Glass UI
-- [ ] Phase 2: Full YouTube Music / InnerTube integration (search, charts, artist/album/playlist browsing, stream resolution)
-- [ ] Phase 3: Fix search responsiveness & artist pages
-- [ ] Phase 4: Polish UI, liquid glass physics, smooth spring animations, full-screen player (`Art` · `Motion` · `MV`)
+The Windows release executable is `src-tauri/target/release/vyune-desktop.exe`. The build uses Bun for the frontend hook and Cargo for the desktop application.
+
+## Artist and release pages
+
+Artist pages show the first six songs while additional albums and singles load. Choose **See all** to expand Top Songs. A partial catalogue notice appears if a request fails or reaches the page or release limit. Albums and playlists share a detail view with Play, Shuffle, and per-track controls.
+
+Where available, silent artist artwork fills the background. Album motion artwork uses the optional service in Artwork mode. Missing or unsupported clips keep the still cover. Choose **Reduce motion** or **Reduce transparency** in Settings to disable motion artwork.
 
 ## Timed lyrics
 
-In the full-screen player, choose **Lyrics source → Open timed TTML file** for the current track (up to 2 MB). Choose Lyrics to open focus mode. Click the cover to reveal controls and return to Artwork. **Use automatic lyrics** clears the session override. Automatic line timings remain line-synced. No word timings are estimated.
+In the full-screen player, choose **Lyrics source → Open timed TTML file** for the current track (up to 2 MB). Choose Lyrics to open focus mode. Click the cover to reveal controls and return to Artwork. **Automatic** clears the session override. Automatic line timings remain line-synced. No word timings are estimated.
 
 The on-demand renderer uses [@uimaxbai/am-lyrics 1.11.2](https://github.com/binimum/am-lyrics) under [MPL-2.0](https://www.mozilla.org/MPL/2.0/). The original TTML is supplied directly to the element. The desktop app uses system fonts on Apple devices and bundled Inter Variable on Windows.
+
+### Optional lyrics service
+
+LRCLIB and NetEase work directly. To use the wider provider list, open **Settings → Cache and history → Lyrics sources**, enter the HTTPS origin of your VyuneHD service or a local address such as `http://127.0.0.1:3000`, then select **Save**. The service receives track metadata and recording identifiers for lyrics and matching album artwork. Clear the address and save to disconnect.
+
+Open **Lyrics source** in Artwork mode to choose a provider. The available sources depend on the connected server and its credentials. Automatic selection can replace a line-synced result when better timing arrives. Only genuine timed spans receive word highlighting.
+
+## Verification
+
+Run `node --test tests/*.test.mjs` with Node 24, `npm run build`, and `cargo check --manifest-path src-tauri/Cargo.toml`. After building, run `node tests/desktop-ui-smoke.mjs` with Playwright and Chromium available. The browser fixture uses mock IPC and local test data.
+
+- `VY_PLAYWRIGHT_MODULE` and `VYUNE_CHROMIUM` can point to an existing Playwright module and browser executable.
+- `VY_SMOKE_OUT` sets the screenshot and report directory.
+- `VY_MOTION_FIXTURE` enables the silent artwork test using a local HLS folder containing `variant.m3u8` and numbered `clip-00.ts` segments.

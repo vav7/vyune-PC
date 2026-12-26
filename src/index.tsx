@@ -6,6 +6,7 @@ import './styles/app.css';
 import './styles/scene.css';
 import './styles/layout.css';
 import './styles/catalog.css';
+import './styles/releases.css';
 import './styles/controls.css';
 import './styles/stage.css';
 import './styles/panels.css';

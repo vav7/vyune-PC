@@ -7,7 +7,6 @@
   --sidebar-w: 260px;
   --panel-w: 332px;
   --gutter: 40px;
-
   --pc-spring: cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (max-width: 1279px) {
@@ -57,46 +56,44 @@ select {
   pointer-events: none;
   overflow: hidden;
   isolation: isolate;
-  background: #171719;
+  background: #0f1012;
 }
 .vy-mesh-field {
   position: absolute;
-  inset: -14%;
+  inset: 0;
+  overflow: hidden;
+}
+.vy-mesh-field[data-enter='true'] {
+  animation: pc-field-enter 0.84s ease-out both;
+}
+.vy-mesh-texture {
+  position: absolute;
+  inset: -5%;
   background-size: 100% 100%;
   background-position: center;
-  animation: pc-mesh-drift 28s ease-in-out infinite alternate;
+  image-rendering: auto;
 }
-.vy-mesh-field + .vy-mesh-field {
-  animation:
-    pc-field-enter 0.85s ease-out,
-    pc-mesh-drift 28s ease-in-out infinite alternate;
+.vy-scene-ambient[data-scope='stage'] .vy-mesh-texture {
+  inset: -10%;
+  animation: pc-mesh-drift 30s ease-in-out infinite alternate;
+  animation-play-state: paused;
+}
+.vy-scene-ambient[data-active='true'] .vy-mesh-texture {
+  animation-play-state: running;
 }
 .vy-mesh-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(155deg, rgb(9 10 13 / 0.7), rgb(9 10 13 / 0.62) 40%, rgb(9 10 13 / 0.76));
+  background: linear-gradient(140deg, #08090b70, #08090b9e 54%, #08090bca);
 }
-.vy-scene-ambient[data-scope='stage'] .vy-mesh-field {
-  inset: -24%;
-  animation-duration: 26s;
-}
-.vy-scene-ambient[data-scope='stage'] .vy-mesh-field + .vy-mesh-field {
-  animation-duration: 1.05s, 26s;
+.vy-scene-ambient[data-release='true'] .vy-mesh-shade {
+  background: linear-gradient(160deg, #07080a65, #08090bb5 65%, #08090bce);
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
-  background: linear-gradient(
-    100deg,
-    rgba(5, 12, 20, 0.07),
-    rgba(5, 9, 16, 0.03) 39%,
-    rgba(10, 13, 20, 0.29) 65%,
-    rgba(9, 15, 24, 0.43)
-  );
-}
-.vy-scene-ambient[data-active='false'] .vy-mesh-field {
-  animation-play-state: paused !important;
+  background: linear-gradient(100deg, #08090b07 0%, #08090b12 36%, #08090b32 65%, #08090b68 100%);
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-scope='library'] .vy-mesh-shade {
-  background: #ffffffe0;
+  background: #ffffffd9;
 }
 html[data-opaque] .vy-scene-ambient {
   display: none;
@@ -111,9 +108,18 @@ html[data-opaque] .vy-scene-ambient {
 }
 @keyframes pc-mesh-drift {
   from {
-    transform: translate3d(-1%, 0, 0) scale(1.05);
+    transform: translate3d(-1.3%, 0.8%, 0) scale(1.02);
   }
   to {
-    transform: translate3d(1.5%, -1%, 0) scale(1.1);
+    transform: translate3d(1.6%, -1.1%, 0) scale(1.07);
+  }
+}
+html[data-still] .vy-mesh-texture {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vy-mesh-texture,
+  .vy-mesh-field {
+    animation: none !important;
   }
 }

@@ -72,3 +72,23 @@ export function readTtml(ttml: string): LyricsPayload | null {
   lines.sort((a, b) => a.timeMs - b.timeMs);
   return { source: 'Local TTML', synced: true, lines, ttml };
 }
+
+// Convert supplied line timing to TTML for Binimum's line-scroll renderer.
+// The next real boundary ends the display interval; no word timings are invented.
+export function lineTtml(lines: readonly LyricLine[], durationSec: number): string | null {
+  if (!lines.length) return null;
+  const esc = (text: string) =>
+    text.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!);
+  const sorted = lines
+    .filter((l) => Number.isFinite(l.timeMs) && l.timeMs >= 0 && l.text.trim())
+    .slice()
+    .sort((a, b) => a.timeMs - b.timeMs);
+  const body = sorted
+    .map((l, i) => {
+      const end = l.endMs && l.endMs > l.timeMs ? l.endMs : sorted[i + 1]?.timeMs || durationSec * 1000;
+      if (!Number.isFinite(end) || end <= l.timeMs) return '';
+      return '<p begin="' + l.timeMs / 1000 + 's" end="' + end / 1000 + 's">' + esc(l.text) + '</p>';
+    })
+    .join('');
+  return body ? '<tt xmlns="http://www.w3.org/ns/ttml"><body><div>' + body + '</div></body></tt>' : null;
+}

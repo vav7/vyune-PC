@@ -51,6 +51,8 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
       // Invalid local files must never trigger its automatic network lookup.
       if (!ctor?.parseTTML?.(props.ttml)?.lines.length) return;
       const el = (node = new ctor());
+      // Set measurable host dimensions before the first Lit layout.
+      el.style.setProperty('--column-height', host.clientHeight + 'px');
       el.ttml = props.ttml;
       el.duration = playerStore.durationSec() * 1000;
       el.paused = playerStore.status() !== 'playing';
@@ -84,8 +86,13 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
       );
       observer.observe(el);
       motion.addEventListener('change', syncMotion);
-      setReady(true);
+      // Allow the initial Lit update and shadow styling to settle, with real
+      // height, before sending the first playback timestamp.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      if (disposed) return;
+      el.style.setProperty('--column-height', el.clientHeight + 'px');
       el.currentTime = playerStore.visualPosition() * 1000;
+      setReady(true);
     } catch {
       node?.remove();
       node = undefined;
@@ -93,13 +100,15 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
   });
   createEffect(() => {
     const duration = playerStore.durationSec() * 1000,
-      ms = playerStore.visualPosition() * 1000,
       paused = playerStore.status() !== 'playing';
     if (ready() && node) {
-      node.paused = paused;
-      node.duration = duration;
-      node.currentTime = ms;
+      if (node.paused !== paused) node.paused = paused;
+      if (node.duration !== duration) node.duration = duration;
     }
+  });
+  createEffect(() => {
+    const ms = playerStore.visualPosition() * 1000;
+    if (ready() && node && Math.abs(node.currentTime - ms) >= 1) node.currentTime = ms;
   });
   createEffect(() => {
     appearance.still();

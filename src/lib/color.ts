@@ -1,5 +1,5 @@
 import { createResource, type Accessor } from 'solid-js';
-import { meshOf, meshPixels, paletteOf, polishedCrystalMesh } from './mesh';
+import { meshPixels, paletteOf, radianceOf } from './mesh';
 export interface ArtworkField {
   palette: string[];
   mesh: string[];
@@ -10,11 +10,11 @@ const cache = new Map<string, ArtworkField>();
 const pending = new Map<string, Promise<ArtworkField>>();
 function texture(mesh: string[]) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 64;
+  canvas.width = canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
-  const image = ctx.createImageData(64, 64);
-  image.data.set(meshPixels(polishedCrystalMesh(mesh), 64));
+  const image = ctx.createImageData(128, 128);
+  image.data.set(meshPixels(mesh, 128));
   ctx.putImageData(image, 0, 0);
   return canvas.toDataURL('image/png');
 }
@@ -53,13 +53,13 @@ async function measure(url: string): Promise<ArtworkField> {
       );
     });
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 64;
+    canvas.width = canvas.height = 32;
     const ctx = canvas.getContext('2d');
     if (!ctx) return neutral();
-    ctx.drawImage(img, 0, 0, 64, 64);
-    const data = ctx.getImageData(0, 0, 64, 64).data,
+    ctx.drawImage(img, 0, 0, 32, 32);
+    const data = ctx.getImageData(0, 0, 32, 32).data,
       palette = paletteOf(data),
-      mesh = meshOf(data);
+      mesh = radianceOf(data, 32, 32);
     return { palette, mesh, texture: texture(mesh) };
   } catch {
     return neutral();

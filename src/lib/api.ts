@@ -6,6 +6,7 @@ import type {
   GenreCategory,
   HomeFeed,
   LyricsPayload,
+  MediaCard,
   PlaybackState,
   PlaylistDetail,
   RichSuggestions,
@@ -20,12 +21,37 @@ export const api = {
   getRadio: (videoId: string) => invoke<Track[]>('get_radio', { videoId }),
   getAlbum: (id: string, title?: string, subtitle?: string) =>
     invoke<AlbumDetail>('get_album', { id, title, subtitle }),
-  getPlaylist: (id: string, source?: string) =>
-    invoke<PlaylistDetail>('get_playlist', { id, source }),
+  getPlaylist: (id: string, source?: string) => invoke<PlaylistDetail>('get_playlist', { id, source }),
   getArtist: (id: string, name?: string) => invoke<ArtistDetail>('get_artist', { id, name }),
+  getArtistMotion: (name: string) =>
+    invoke<{ motion: string; preview?: string | null; logo?: string | null } | null>(
+      'get_artist_motion',
+      { name },
+    ),
+  getArtistDiscography: (id: string) =>
+    invoke<{ albums: MediaCard[]; singles: MediaCard[]; partial: boolean }>('get_artist_discography', {
+      id,
+    }),
   getGenres: () => invoke<GenreCategory[]>('get_genres'),
-  getLyrics: (title: string, artist: string, duration: number) =>
-    invoke<LyricsPayload | null>('get_lyrics', { title, artist, duration }),
+  getLyrics: (title: string, artist: string, duration: number, provider?: string) =>
+    invoke<LyricsPayload | null>('get_lyrics', { title, artist, duration, provider }),
+  getAlbumMotion: (origin: string, track: Track) =>
+    invoke<string | null>('get_album_motion', {
+      origin,
+      title: track.title,
+      artist: track.artists.join(', '),
+      album: track.album ?? '',
+    }),
+  getWebLyrics: (origin: string, track: Track, provider?: string) =>
+    invoke<unknown>('get_web_lyrics', {
+      origin,
+      title: track.title,
+      artist: track.artists.join(', '),
+      album: track.album ?? '',
+      duration: track.duration,
+      videoId: track.source === 'yt' ? track.id : undefined,
+      provider,
+    }),
 
   prefetchTrack: (track: Track) => invoke<void>('prefetch_track', { track }),
   playTrack: (track: Track) => invoke<void>('play_track', { track }),
