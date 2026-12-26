@@ -55,8 +55,10 @@ export default function SearchPage() {
       if (seq === sugSeq) {
         sugCache.set(key, payload);
         setSuggestions(payload);
-        // Pre-warm the top instant suggestion so clicking plays immediately
-        if (payload.tracks[0]) playerStore.prefetchTrack(payload.tracks[0]);
+        // Pre-warm the top 3 instant suggestions so clicking plays immediately
+        for (const t of payload.tracks.slice(0, 3)) {
+          playerStore.prefetchTrack(t);
+        }
       }
     } catch {
       // ignore transient errors
@@ -117,13 +119,13 @@ export default function SearchPage() {
     }
 
     setShowDropdown(true);
-    // Single rich InnerTube suggestions call (queries + instant playable tracks + artists!)
-    sugTimer = window.setTimeout(() => void fetchSuggestions(val), 110);
+    // Fast live YouTube Music suggestions (queries + playable tracks + artists/albums)
+    sugTimer = window.setTimeout(() => void fetchSuggestions(val), 80);
     // Full filtered search shortly after typing settles
     searchTimer = window.setTimeout(() => {
       setParams({ q: val }, { replace: true });
       void runSearch(val);
-    }, 320);
+    }, 280);
   };
 
   const submitQuery = (q: string) => {
@@ -159,6 +161,9 @@ export default function SearchPage() {
             <Search size={17} class="shrink-0 text-white/55" />
             <input
               type="search"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck={false}
               value={query()}
               onFocus={() => query().trim() && setShowDropdown(true)}
               onBlur={() => window.setTimeout(() => setShowDropdown(false), 160)}

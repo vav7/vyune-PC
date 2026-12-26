@@ -436,21 +436,26 @@ async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), Stri
         .await
         .ok_or_else(|| "No playable stream found on InnerTube or JioSaavn".to_string())?;
 
-    let mut history_entry = track.clone();
-    history_entry.bitrate_kbps = Some(stream.bitrate_kbps);
-    if history_entry.duration == 0 && stream.duration_sec > 0 {
-        history_entry.duration = stream.duration_sec;
-    }
-    history_entry.stream_url = None;
-    state.db.record_history(&history_entry);
+    let duration = if track.duration == 0 && stream.duration_sec > 0 {
+        stream.duration_sec
+    } else {
+        track.duration
+    };
 
+    // Start native audio immediately before writing history to SQLite
     state.audio.load_and_play(
-        track.id,
+        track.id.clone(),
         stream.url,
         stream.user_agent,
         stream.content_length,
-        history_entry.duration as f64,
+        duration as f64,
     );
+
+    let mut history_entry = track;
+    history_entry.bitrate_kbps = Some(stream.bitrate_kbps);
+    history_entry.duration = duration;
+    history_entry.stream_url = None;
+    state.db.record_history(&history_entry);
     Ok(())
 }
 

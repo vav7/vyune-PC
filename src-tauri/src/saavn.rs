@@ -305,72 +305,6 @@ pub async fn search_tracks(client: &Client, query: &str, limit: usize) -> Vec<Tr
     out
 }
 
-#[allow(dead_code)]
-pub async fn search_albums(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
-    let limit_s = limit.min(24).to_string();
-    let Some(json) = api_get(
-        client,
-        &[
-            ("__call", "search.getAlbumResults"),
-            ("p", "1"),
-            ("n", &limit_s),
-            ("q", query),
-        ],
-    )
-    .await
-    else {
-        return vec![];
-    };
-    json["results"]
-        .as_array()
-        .map(|arr| arr.iter().filter_map(|v| map_card(v, "album")).collect())
-        .unwrap_or_default()
-}
-
-#[allow(dead_code)]
-pub async fn search_playlists(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
-    let limit_s = limit.min(24).to_string();
-    let Some(json) = api_get(
-        client,
-        &[
-            ("__call", "search.getPlaylistResults"),
-            ("p", "1"),
-            ("n", &limit_s),
-            ("q", query),
-        ],
-    )
-    .await
-    else {
-        return vec![];
-    };
-    json["results"]
-        .as_array()
-        .map(|arr| arr.iter().filter_map(|v| map_card(v, "playlist")).collect())
-        .unwrap_or_default()
-}
-
-#[allow(dead_code)]
-pub async fn search_artists(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
-    let limit_s = limit.min(24).to_string();
-    let Some(json) = api_get(
-        client,
-        &[
-            ("__call", "search.getArtistResults"),
-            ("p", "1"),
-            ("n", &limit_s),
-            ("q", query),
-        ],
-    )
-    .await
-    else {
-        return vec![];
-    };
-    json["results"]
-        .as_array()
-        .map(|arr| arr.iter().filter_map(|v| map_card(v, "artist")).collect())
-        .unwrap_or_default()
-}
-
 pub async fn get_song_details(client: &Client, id: &str) -> Option<Track> {
     let json = api_get(
         client,
@@ -511,17 +445,4 @@ pub async fn get_artist_detail(client: &Client, id: &str) -> Option<ArtistDetail
         singles: vec![],
         related_artists: vec![],
     })
-}
-
-/// Fast direct JioSaavn launchpad data (top charts, new releases, featured playlists).
-#[allow(dead_code)]
-pub async fn get_launch_data(client: &Client) -> Option<Value> {
-    api_get(
-        client,
-        &[
-            ("__call", "webapi.getLaunchData"),
-            ("includeMetaTags", "1"),
-        ],
-    )
-    .await
 }

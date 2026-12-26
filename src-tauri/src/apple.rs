@@ -5,97 +5,14 @@ use regex::Regex;
 use reqwest::Client;
 use serde_json::Value;
 
-use crate::models::{GenreCategory, MediaCard};
+use crate::models::GenreCategory;
 
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 static OG_IMAGE_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"property="og:image"\s+content="([^"]+)""#).expect("valid regex"));
 
-/// Fetch top songs from Apple Music public RSS feed (fast, unauthenticated).
-#[allow(dead_code)]
-pub async fn fetch_top_songs(client: &Client, storefront: &str, limit: usize) -> Vec<(String, String, Option<String>)> {
-    let url = format!(
-        "https://rss.applemarketingtools.com/api/v2/{}/music/most-played/{}/songs.json",
-        storefront.to_lowercase(),
-        limit.min(50)
-    );
-    let Ok(res) = client
-        .get(&url)
-        .header("User-Agent", UA)
-        .timeout(Duration::from_secs(6))
-        .send()
-        .await
-    else {
-        return vec![];
-    };
-    let Ok(json) = res.json::<Value>().await else {
-        return vec![];
-    };
-    json["feed"]["results"]
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| {
-                    let title = item["name"].as_str()?.trim().to_string();
-                    let artist = item["artistName"].as_str()?.trim().to_string();
-                    let art = item["artworkUrl100"]
-                        .as_str()
-                        .map(|u| u.replace("100x100bb", "600x600bb"));
-                    Some((title, artist, art))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Fetch latest top albums from Apple Music public RSS feed.
-#[allow(dead_code)]
-pub async fn fetch_top_albums(client: &Client, storefront: &str, limit: usize) -> Vec<MediaCard> {
-    let url = format!(
-        "https://rss.applemarketingtools.com/api/v2/{}/music/most-played/{}/albums.json",
-        storefront.to_lowercase(),
-        limit.min(30)
-    );
-    let Ok(res) = client
-        .get(&url)
-        .header("User-Agent", UA)
-        .timeout(Duration::from_secs(6))
-        .send()
-        .await
-    else {
-        return vec![];
-    };
-    let Ok(json) = res.json::<Value>().await else {
-        return vec![];
-    };
-    json["feed"]["results"]
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|item| {
-                    let id = item["id"].as_str()?.to_string();
-                    let title = item["name"].as_str()?.trim().to_string();
-                    let artist = item["artistName"].as_str().unwrap_or("").trim().to_string();
-                    let art = item["artworkUrl100"]
-                        .as_str()
-                        .map(|u| u.replace("100x100bb", "600x600bb"));
-                    Some(MediaCard {
-                        kind: "album".to_string(),
-                        id,
-                        title,
-                        subtitle: artist,
-                        thumb: art,
-                        source: "apple".to_string(),
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Fetch Apple Music artist portrait/banner image via iTunes Search + artist page `og:image`.
-/// Returns `(banner_url, thumb_url)` with fast timeouts so ArtistPage never hangs.
+/// Fallback artist artwork lookup when InnerTube returns no banner/thumbnail.
 pub async fn lookup_artist_art(client: &Client, artist_name: &str) -> (Option<String>, Option<String>) {
     let res = client
         .get("https://itunes.apple.com/search")
@@ -142,27 +59,6 @@ pub async fn lookup_artist_art(client: &Client, artist_name: &str) -> (Option<St
                         return (Some(banner), Some(thumb));
                     }
                 }
-            }
-        }
-    }
-
-    // Fast album artwork fallback
-    if let Ok(res2) = client
-        .get("https://itunes.apple.com/search")
-        .query(&[("term", artist_name), ("entity", "album"), ("limit", "1")])
-        .header("User-Agent", UA)
-        .timeout(Duration::from_secs(4))
-        .send()
-        .await
-    {
-        if let Ok(json) = res2.json::<Value>().await {
-            if let Some(art) = json["results"]
-                .as_array()
-                .and_then(|a| a.first())
-                .and_then(|v| v["artworkUrl100"].as_str())
-            {
-                let big = art.replace("100x100bb", "1200x1200bb");
-                return (Some(big.clone()), Some(big));
             }
         }
     }

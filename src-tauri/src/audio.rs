@@ -20,8 +20,8 @@ use tauri::{AppHandle, Emitter};
 use crate::models::PlaybackState;
 
 // Parallel block-based seek-aware downloader:
-// Block 0 is small (64 KB) so decoding starts on the very first block while 4 workers pull ahead.
-const FIRST_BLOCK: u64 = 64 * 1024;
+// Block 0 is small (32 KB) so decoding starts almost instantly while 4 workers pull ahead.
+const FIRST_BLOCK: u64 = 32 * 1024;
 const BLOCK_SIZE: u64 = 256 * 1024;
 const WORKERS: usize = 4;
 const MAX_RETRIES: u32 = 4;
@@ -701,9 +701,10 @@ fn audio_supervisor(
                     prev.cancel();
                 }
 
+                // Pause FIRST, then flush the ring buffer before the new track pushes byte 0
+                paused.store(true, Ordering::SeqCst);
                 clear_ring.store(true, Ordering::SeqCst);
                 played_frames.store(0, Ordering::Relaxed);
-                paused.store(false, Ordering::SeqCst);
 
                 let Some(ref tx) = job_tx else {
                     if let Ok(mut s) = state.lock() {
@@ -989,9 +990,19 @@ fn decode_single_job(
             }
         };
 
+    // Wait for audio callback to finish draining the ring buffer (already armed by ControlMsg::Load)
+    // BEFORE pushing packet 0 of the new track — prevents the first ~1-2s from ever being wiped!
+    let flush_wait = Instant::now();
+    while clear_ring.load(Ordering::Acquire) && flush_wait.elapsed() < Duration::from_millis(80) {
+        if job.stop_flag.load(Ordering::Relaxed) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    clear_ring.store(false, Ordering::SeqCst);
     played_frames.store(0, Ordering::Relaxed);
-    clear_ring.store(true, Ordering::SeqCst);
-    paused.store(false, Ordering::SeqCst);
+    job.position_ms.store(0, Ordering::Relaxed);
+
     if !job.stop_flag.load(Ordering::Relaxed) {
         if let Ok(mut s) = state.lock() {
             if s.track_id.as_deref() == Some(&job.track_id) {
@@ -1007,6 +1018,7 @@ fn decode_single_job(
     let mut frac_pos: f64 = 0.0;
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
     let mut seek_base_ms: u64 = 0;
+    let mut started_output = false;
 
     while !job.stop_flag.load(Ordering::Relaxed) {
         let req = job.seek_req_ms.swap(u64::MAX, Ordering::AcqRel);
@@ -1029,8 +1041,16 @@ fn decode_single_job(
                 decoder.reset();
                 seek_base_ms = req;
                 frac_pos = 0.0;
-                played_frames.store(0, Ordering::Relaxed);
+                // Drain old audio before pushing post-seek samples
+                paused.store(true, Ordering::SeqCst);
                 clear_ring.store(true, Ordering::SeqCst);
+                let sw = Instant::now();
+                while clear_ring.load(Ordering::Acquire) && sw.elapsed() < Duration::from_millis(60) {
+                    thread::sleep(Duration::from_millis(2));
+                }
+                clear_ring.store(false, Ordering::SeqCst);
+                played_frames.store(0, Ordering::Relaxed);
+                started_output = false;
             }
         }
 
@@ -1116,6 +1136,18 @@ fn decode_single_job(
         frac_pos -= frames as f64;
         if frac_pos < 0.0 {
             frac_pos = 0.0;
+        }
+        // Unpause hardware output right after the very first decoded frame is safely queued at 0:00.000
+        // (only if playback is still in "playing" state — respects pauses made during load/seek)
+        if !started_output && !job.stop_flag.load(Ordering::Relaxed) {
+            started_output = true;
+            let should_play = state
+                .lock()
+                .map(|s| s.track_id.as_deref() == Some(&job.track_id) && s.status == "playing")
+                .unwrap_or(false);
+            if should_play {
+                paused.store(false, Ordering::SeqCst);
+            }
         }
     }
 

@@ -26,8 +26,10 @@ export default function HomePage() {
       if (fresh.globalTracks.length > 0) {
         setFeed(fresh);
         writeSwr(CACHE_KEY, fresh, true);
-        // Pre-resolve Hero #1 immediately so clicking "Play Now" starts with zero wait
-        playerStore.prefetchTrack(fresh.globalTracks[0]);
+        // Pre-resolve top 3 tracks on Home so clicking feels instant
+        for (const t of fresh.globalTracks.slice(0, 3)) {
+          playerStore.prefetchTrack(t);
+        }
       }
     } catch {
       // keep cached feed if offline

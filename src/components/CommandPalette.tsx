@@ -84,6 +84,9 @@ export function CommandPalette() {
         <input
           ref={inputRef}
           type="search"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
           value={query()}
           onInput={(e) => handleInput(e.currentTarget.value)}
           placeholder="Search songs or jump to a page..."
