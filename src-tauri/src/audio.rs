@@ -20,7 +20,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::models::PlaybackState;
 
-const INITIAL_PREBUFFER_BYTES: usize = 192 * 1024;
+const INITIAL_PREBUFFER_BYTES: usize = 64 * 1024;
 
 struct SharedBuffer {
     data: Vec<u8>,

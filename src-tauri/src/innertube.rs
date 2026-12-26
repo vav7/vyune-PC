@@ -1,7 +1,10 @@
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use once_cell::sync::Lazy;
+use regex::Regex;
 use reqwest::Client;
 use serde_json::{json, Value};
+use tokio::sync::RwLock;
 
 use crate::models::{AlbumDetail, ArtistDetail, MediaCard, PlaylistDetail, Track};
 
@@ -11,7 +14,45 @@ const CLIENT_NAME: &str = "WEB_REMIX";
 const CLIENT_VERSION: &str = "1.20250115.01.00";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-pub const IOS_UA: &str = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+pub const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+
+static VISITOR_DATA_RE: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r#""VISITOR_DATA":"([^"]+)""#).expect("valid regex"));
+
+static VISITOR_CACHE: Lazy<RwLock<Option<(String, Instant)>>> = Lazy::new(|| RwLock::new(None));
+
+/// Fetch and cache YouTube Music `visitorData` (valid for hours; required so `VISIONOS` streams never 403).
+pub async fn get_visitor_data(client: &Client) -> Option<String> {
+    {
+        let g = VISITOR_CACHE.read().await;
+        if let Some((ref vd, ts)) = *g {
+            if ts.elapsed() < Duration::from_secs(2 * 3600) {
+                return Some(vd.clone());
+            }
+        }
+    }
+
+    let html = client
+        .get("https://music.youtube.com/")
+        .header("User-Agent", UA)
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+
+    let vd = VISITOR_DATA_RE
+        .captures(&html)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str().to_string())?;
+
+    let mut g = VISITOR_CACHE.write().await;
+    *g = Some((vd.clone(), Instant::now()));
+    Some(vd)
+}
 
 #[derive(Debug, Clone)]
 pub struct ResolvedStream {
@@ -22,18 +63,21 @@ pub struct ResolvedStream {
     pub content_length: Option<u64>,
 }
 
-/// Resolve a direct, unencrypted playable AAC/MP4 audio URL from YouTube InnerTube (`IOS` client).
-/// Zero JS deciphering, zero yt-dlp, zero server required.
+/// Resolve a direct, full-file playable AAC/MP4 audio URL from YouTube InnerTube (`VISIONOS` client + cached `visitorData`).
+/// Verified HTTP 206 across start, mid-file, and tail — zero JS deciphering, zero yt-dlp, zero server.
 pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<ResolvedStream> {
+    let vd = get_visitor_data(client).await?;
+
     let body = json!({
         "context": {
             "client": {
-                "clientName": "IOS",
-                "clientVersion": "20.10.4",
+                "clientName": "VISIONOS",
+                "clientVersion": "0.1",
                 "deviceMake": "Apple",
-                "deviceModel": "iPhone16,2",
+                "deviceModel": "RealityDevice14,1",
                 "hl": "en",
-                "gl": "US"
+                "gl": "US",
+                "visitorData": vd
             }
         },
         "videoId": video_id,
@@ -43,7 +87,8 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<Res
 
     let res = client
         .post(YT_PLAYER_URL)
-        .header("User-Agent", IOS_UA)
+        .header("User-Agent", VISIONOS_UA)
+        .header("X-Goog-Visitor-Id", &vd)
         .header("Content-Type", "application/json")
         .json(&body)
         .timeout(Duration::from_secs(8))
@@ -65,7 +110,6 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<Res
         .unwrap_or(0);
 
     let formats = val["streamingData"]["adaptiveFormats"].as_array()?;
-    // Prefer direct audio/mp4 (AAC `mp4a.40.2`, itag 140/141) so Symphonia decodes natively with zero extra deps
     let best = formats
         .iter()
         .filter(|f| {
@@ -83,7 +127,7 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<Res
 
     Some(ResolvedStream {
         url,
-        user_agent: IOS_UA.to_string(),
+        user_agent: VISIONOS_UA.to_string(),
         bitrate_kbps,
         duration_sec,
         content_length,

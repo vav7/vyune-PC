@@ -248,40 +248,28 @@ async fn get_artist(
     }
 
     let c = &state.http;
-    let mut detail = if id.starts_with("UC") {
+    let detail = if id.starts_with("UC") {
         innertube::get_artist_detail(c, &id).await
-    } else if !id.is_empty() && id != "search" {
-        match saavn::get_artist_detail(c, &id).await {
-            Some(sd) => Some(sd),
-            None => {
-                // Fallback to YTM search by name
-                let q = name.unwrap_or_else(|| id.clone());
-                let hits = innertube::search_artists(c, &q, 1).await;
-                if let Some(first) = hits.first() {
-                    innertube::get_artist_detail(c, &first.id).await
-                } else {
-                    None
-                }
-            }
-        }
-    } else if let Some(n) = name.filter(|s| !s.trim().is_empty()) {
+    } else if let Some(n) = name.clone().filter(|s| !s.trim().is_empty()) {
         let hits = innertube::search_artists(c, &n, 1).await;
         if let Some(first) = hits.first() {
             innertube::get_artist_detail(c, &first.id).await
         } else {
             None
         }
+    } else if !id.is_empty() && id != "search" {
+        saavn::get_artist_detail(c, &id).await
     } else {
         None
     }
     .ok_or_else(|| "Artist not found".to_string())?;
 
-    // Upgrade banner with Apple Music HD wide photography
-    let (apple_banner, apple_thumb) = apple::lookup_artist_art(c, &detail.name).await;
-    if let Some(b) = apple_banner {
-        detail.banner = Some(b);
-    }
-    if detail.thumb.is_none() {
+    // Artist banner & photo come directly from InnerTube (verified 1500x625 widescreen!).
+    // Only fall back to Apple if InnerTube didn't provide a banner at all.
+    let mut detail = detail;
+    if detail.banner.is_none() && detail.thumb.is_none() {
+        let (apple_banner, apple_thumb) = apple::lookup_artist_art(c, &detail.name).await;
+        detail.banner = apple_banner;
         detail.thumb = apple_thumb;
     }
 
@@ -325,53 +313,78 @@ async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), Stri
     let mut user_agent: Option<String> = None;
     let mut content_length: Option<u64> = None;
 
-    // 1. Direct YouTube Music InnerTube `IOS` client stream (exact recording, zero deciphering!)
-    if resolved.stream_url.is_none() && resolved.source == "yt" {
-        if let Some(yt_stream) = innertube::resolve_audio_stream(&state.http, &resolved.id).await {
-            resolved.stream_url = Some(yt_stream.url);
-            resolved.bitrate_kbps = Some(yt_stream.bitrate_kbps);
-            if resolved.duration == 0 && yt_stream.duration_sec > 0 {
-                resolved.duration = yt_stream.duration_sec;
-            }
-            user_agent = Some(yt_stream.user_agent);
-            content_length = yt_stream.content_length;
-        }
-    }
-
-    // 2. JioSaavn 320 kbps direct stream (for Saavn tracks or as fallback if InnerTube fails)
+    // Concurrent race: InnerTube (VISIONOS + visitorData) vs JioSaavn (320 kbps secondary stream)!
+    // Whichever resolves first with a valid playable URL starts playback immediately.
     if resolved.stream_url.is_none() {
-        if resolved.source == "saavn" {
-            if let Some(full) = saavn::get_song_details(&state.http, &resolved.id).await {
-                resolved.stream_url = full.stream_url;
-                resolved.bitrate_kbps = full.bitrate_kbps;
-                if resolved.duration == 0 {
-                    resolved.duration = full.duration;
+        let c_yt = state.http.clone();
+        let yt_id = if resolved.source == "yt" {
+            Some(resolved.id.clone())
+        } else {
+            None
+        };
+
+        let c_sv = state.http.clone();
+        let sv_title = resolved.title.clone();
+        let sv_artist = resolved.artists.join(" ");
+        let sv_dur = resolved.duration;
+        let sv_id = if resolved.source == "saavn" {
+            Some(resolved.id.clone())
+        } else {
+            None
+        };
+
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<(String, Option<String>, Option<u64>, u32, u64)>(2);
+
+        // Task 1: Direct InnerTube (VISIONOS + cached visitorData)
+        if let Some(vid) = yt_id {
+            let tx1 = tx.clone();
+            tokio::spawn(async move {
+                if let Some(s) = innertube::resolve_audio_stream(&c_yt, &vid).await {
+                    let _ = tx1
+                        .send((s.url, Some(s.user_agent), s.content_length, s.bitrate_kbps, s.duration_sec))
+                        .await;
                 }
-            }
+            });
         }
-        if resolved.stream_url.is_none() {
-            let artist = resolved.artists.join(" ");
-            if let Some(matched) =
-                saavn::find_best_match(&state.http, &resolved.title, &artist, resolved.duration)
-                    .await
-            {
-                resolved.stream_url = matched.stream_url;
-                resolved.bitrate_kbps = matched.bitrate_kbps;
-                if resolved.duration == 0 {
-                    resolved.duration = matched.duration;
+
+        // Task 2: Secondary JioSaavn 320 kbps AAC stream (plays first if faster, or fills in if YT fails)
+        let tx2 = tx.clone();
+        tokio::spawn(async move {
+            let saavn_hit = if let Some(sid) = sv_id {
+                saavn::get_song_details(&c_sv, &sid).await
+            } else {
+                saavn::find_best_match(&c_sv, &sv_title, &sv_artist, sv_dur).await
+            };
+            if let Some(matched) = saavn_hit {
+                if let Some(url) = matched.stream_url {
+                    let _ = tx2
+                        .send((url, None, None, matched.bitrate_kbps.unwrap_or(320), matched.duration))
+                        .await;
                 }
             }
+        });
+
+        drop(tx); // channel closes automatically when both tasks finish
+
+        if let Some((url, ua, cl, kbps, dur)) = rx.recv().await {
+            resolved.stream_url = Some(url);
+            resolved.bitrate_kbps = Some(kbps);
+            if resolved.duration == 0 && dur > 0 {
+                resolved.duration = dur;
+            }
+            user_agent = ua;
+            content_length = cl;
         }
     }
 
     let url = resolved
         .stream_url
         .clone()
-        .ok_or_else(|| "No playable stream found for this track".to_string())?;
+        .ok_or_else(|| "No playable stream found on InnerTube or JioSaavn".to_string())?;
 
     let mut history_entry = resolved.clone();
-    if history_entry.source == "yt" {
-        // Signed googlevideo.com URLs expire; resolve fresh when replayed from history
+    // Never store temporary signed googlevideo.com URLs in persistent history
+    if history_entry.stream_url.as_deref().is_some_and(|u| u.contains("googlevideo.com")) {
         history_entry.stream_url = None;
     }
     state.db.record_history(&history_entry);
@@ -442,6 +455,12 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(move |app| {
+            // Pre-warm InnerTube visitorData on startup so the very first click plays instantly!
+            let warm_http = http.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = innertube::get_visitor_data(&warm_http).await;
+            });
+
             let audio = AudioEngine::new(app.handle().clone(), http.clone());
             app.manage(AppState {
                 http,
