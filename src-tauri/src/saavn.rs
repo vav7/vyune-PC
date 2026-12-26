@@ -255,7 +255,7 @@ async fn api_get(client: &Client, params: &[(&str, &str)]) -> Option<Value> {
         .header("Accept", "application/json")
         .header("Accept-Language", "en-US,en;q=0.9")
         .header("Cookie", "explicit_content=1")
-        .timeout(Duration::from_secs(7))
+        .timeout(Duration::from_secs(12))
         .send()
         .await
         .ok()?;

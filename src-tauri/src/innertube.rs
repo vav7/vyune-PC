@@ -16,7 +16,9 @@ const CLIENT_NAME: &str = "WEB_REMIX";
 const CLIENT_VERSION: &str = "1.20250115.01.00";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-pub const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15";
+pub const VISIONOS_UA: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+const VISIONOS_VERSION: &str = "1.02";
+const VISIONOS_CLIENT_ID: &str = "101";
 
 static VISITOR_DATA_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#""VISITOR_DATA":"([^"]+)""#).expect("valid regex"));
@@ -29,7 +31,7 @@ pub async fn seed_visitor_data(vd: String) {
     *g = Some((vd, Instant::now()));
 }
 
-/// Fetch and cache YouTube Music `visitorData` (valid for hours; required so `VISIONOS` streams never 403).
+/// Fetch and cache YouTube Music `visitorData` (valid for hours; required for progressive streams).
 pub async fn get_visitor_data(client: &Client) -> Option<String> {
     {
         let g = VISITOR_CACHE.read().await;
@@ -40,22 +42,35 @@ pub async fn get_visitor_data(client: &Client) -> Option<String> {
         }
     }
 
-    let html = client
+    let html = match client
         .get("https://music.youtube.com/")
         .header("User-Agent", UA)
         .header("Accept-Language", "en-US,en;q=0.9")
-        .timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(10))
         .send()
         .await
-        .ok()?
-        .text()
-        .await
-        .ok()?;
+    {
+        Ok(r) => match r.text().await {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("[innertube] visitorData body err: {e}");
+                return None;
+            }
+        },
+        Err(e) => {
+            eprintln!("[innertube] visitorData send err: {e}");
+            return None;
+        }
+    };
 
-    let vd = VISITOR_DATA_RE
+    let Some(vd) = VISITOR_DATA_RE
         .captures(&html)
         .and_then(|c| c.get(1))
-        .map(|m| m.as_str().to_string())?;
+        .map(|m| m.as_str().to_string())
+    else {
+        eprintln!("[innertube] visitorData regex miss (html len={})", html.len());
+        return None;
+    };
 
     let mut g = VISITOR_CACHE.write().await;
     *g = Some((vd.clone(), Instant::now()));
@@ -71,18 +86,85 @@ pub struct ResolvedStream {
     pub content_length: Option<u64>,
 }
 
-/// Resolve a direct, full-file playable AAC/MP4 audio URL from YouTube InnerTube (`VISIONOS` client + cached `visitorData`).
-/// Verified HTTP 206 across start, mid-file, and tail — zero JS deciphering, zero yt-dlp, zero server.
-pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<ResolvedStream> {
-    let vd = get_visitor_data(client).await?;
+fn is_original_xtags(xtags: &str) -> bool {
+    use base64::Engine;
+    const PAIR: &[u8] = b"\x05acont\x12\x08original";
+    base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(xtags.trim_end_matches('='))
+        .is_ok_and(|b| b.windows(PAIR.len()).any(|w| w == PAIR))
+}
 
+fn pick_audio_format<'a>(formats: &'a [Value], itag: u64) -> Option<&'a Value> {
+    let same = || formats.iter().filter(|f| f["itag"].as_u64() == Some(itag));
+    same()
+        .find(|f| f["xtags"].as_str().is_some_and(is_original_xtags))
+        .or_else(|| same().find(|f| f["audioTrack"]["audioIsDefault"] == true))
+        .or_else(|| same().next())
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone)]
+pub struct ResolvedHls {
+    pub segments: Vec<(f64, String)>,
+    pub user_agent: String,
+    pub duration_sec: u64,
+}
+
+#[allow(dead_code)]
+fn hls_audio_playlist(master: &str, group: &str, track: Option<&str>) -> Option<String> {
+    let group_tag = format!("GROUP-ID=\"{group}\"");
+    let renditions = || {
+        master.lines().filter(|l| {
+            l.starts_with("#EXT-X-MEDIA:")
+                && l.contains("TYPE=AUDIO")
+                && l.contains(&group_tag)
+                && l.contains("URI=\"")
+        })
+    };
+    let wanted = track.map(|t| format!("YT-EXT-AUDIO-CONTENT-ID=\"{t}\""));
+    let line = wanted
+        .and_then(|w| renditions().find(|l| l.contains(&w)))
+        .or_else(|| renditions().next())?;
+    let uri = &line[line.find("URI=\"")? + 5..];
+    Some(uri[..uri.find('"')?].to_string())
+}
+
+#[allow(dead_code)]
+fn parse_hls_segments(media: &str) -> (Vec<(f64, String)>, f64) {
+    let mut segs = Vec::new();
+    let mut at = 0.0f64;
+    let mut dur = 0.0f64;
+    for line in media.lines().map(str::trim) {
+        if let Some(d) = line.strip_prefix("#EXTINF:") {
+            dur = d
+                .split(',')
+                .next()
+                .and_then(|x| x.trim().parse::<f64>().ok())
+                .unwrap_or(0.0);
+        } else if !line.is_empty() && !line.starts_with('#') {
+            segs.push((at, line.to_string()));
+            at += dur;
+            dur = 0.0;
+        }
+    }
+    (segs, at)
+}
+
+/// Resolve HLS AAC-LC (`itag 234`) segments via `VISIONOS 1.02`.
+/// Works cleanly even on networks where progressive `googlevideo` files 403 past 1 MiB.
+#[allow(dead_code)]
+pub async fn resolve_hls_audio(client: &Client, video_id: &str) -> Option<ResolvedHls> {
+    let vd = get_visitor_data(client).await?;
     let body = json!({
         "context": {
             "client": {
                 "clientName": "VISIONOS",
-                "clientVersion": "0.1",
+                "clientVersion": VISIONOS_VERSION,
                 "deviceMake": "Apple",
-                "deviceModel": "RealityDevice14,1",
+                "deviceModel": "RealityDevice17,1",
+                "userAgent": VISIONOS_UA,
+                "osName": "visionOS",
+                "osVersion": "26.5.23O471",
                 "hl": "en",
                 "gl": "US",
                 "visitorData": vd
@@ -96,19 +178,124 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<Res
     let res = client
         .post(YT_PLAYER_URL)
         .header("User-Agent", VISIONOS_UA)
+        .header("X-YouTube-Client-Name", VISIONOS_CLIENT_ID)
+        .header("X-YouTube-Client-Version", VISIONOS_VERSION)
         .header("X-Goog-Visitor-Id", &vd)
-        .header("Content-Type", "application/json")
+        .header("Origin", "https://www.youtube.com")
         .json(&body)
-        .timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(10))
         .send()
         .await
         .ok()?;
+    let val = res.json::<Value>().await.ok()?;
+    let Some(master_url) = val["streamingData"]["hlsManifestUrl"].as_str() else {
+        eprintln!(
+            "[hls] no hlsManifestUrl for {video_id}; playability={:?} keys={:?}",
+            val["playabilityStatus"]["status"],
+            val["streamingData"].as_object().map(|m| m.keys().collect::<Vec<_>>())
+        );
+        return None;
+    };
+    let formats = val["streamingData"]["adaptiveFormats"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let aac = pick_audio_format(formats, 140);
+    let track_id = aac.and_then(|f| f["audioTrack"]["id"].as_str());
+
+    let master = client
+        .get(master_url)
+        .header("User-Agent", VISIONOS_UA)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+
+    let media_url = hls_audio_playlist(&master, "234", track_id)?;
+    let media = client
+        .get(&media_url)
+        .header("User-Agent", VISIONOS_UA)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+
+    let (segments, total_s) = parse_hls_segments(&media);
+    if segments.is_empty() {
+        return None;
+    }
+    let duration_sec = aac
+        .and_then(|f| f["approxDurationMs"].as_str())
+        .and_then(|d| d.parse::<u64>().ok())
+        .map(|ms| ms / 1000)
+        .unwrap_or(total_s.round() as u64);
+
+    Some(ResolvedHls {
+        segments,
+        user_agent: VISIONOS_UA.to_string(),
+        duration_sec,
+    })
+}
+
+/// Resolve a direct, full-file playable AAC/MP4 audio URL via the current visionOS 1.02 profile.
+/// Uses `xtags` to prefer the original-language audio track and returns exact `contentLength`.
+pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<ResolvedStream> {
+    let vd = get_visitor_data(client).await?;
+
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "VISIONOS",
+                "clientVersion": VISIONOS_VERSION,
+                "deviceMake": "Apple",
+                "deviceModel": "RealityDevice17,1",
+                "userAgent": VISIONOS_UA,
+                "osName": "visionOS",
+                "osVersion": "26.5.23O471",
+                "hl": "en",
+                "gl": "US",
+                "visitorData": vd
+            }
+        },
+        "videoId": video_id,
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+
+    let res = match client
+        .post(YT_PLAYER_URL)
+        .header("User-Agent", VISIONOS_UA)
+        .header("X-YouTube-Client-Name", VISIONOS_CLIENT_ID)
+        .header("X-YouTube-Client-Version", VISIONOS_VERSION)
+        .header("X-Goog-Visitor-Id", &vd)
+        .header("Origin", "https://www.youtube.com")
+        .json(&body)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("[innertube] player send err for {video_id}: {e}");
+            return None;
+        }
+    };
 
     if !res.status().is_success() {
+        eprintln!("[innertube] player HTTP {} for {video_id}", res.status());
         return None;
     }
     let val = res.json::<Value>().await.ok()?;
-    if val["playabilityStatus"]["status"].as_str() != Some("OK") {
+    let status = val["playabilityStatus"]["status"].as_str().unwrap_or("");
+    if status != "OK" {
+        let reason = val["playabilityStatus"]["reason"].as_str().unwrap_or("");
+        eprintln!("[innertube] player refused {video_id}: {status} — {reason}");
         return None;
     }
 
@@ -118,16 +305,18 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<Res
         .unwrap_or(0);
 
     let formats = val["streamingData"]["adaptiveFormats"].as_array()?;
-    let best = formats
+    // Prefer AAC-LC (itag 140), fallback HE-AAC (itag 139) — both decode natively in Symphonia
+    let best = [140u64, 139u64]
         .iter()
-        .filter(|f| {
-            let mime = f["mimeType"].as_str().unwrap_or("");
-            mime.starts_with("audio/mp4") && f["url"].as_str().is_some()
-        })
-        .max_by_key(|f| f["bitrate"].as_u64().unwrap_or(0))?;
+        .find_map(|itag| pick_audio_format(formats, *itag))
+        .filter(|f| f["url"].as_str().is_some())?;
 
     let url = best["url"].as_str()?.to_string();
-    let bitrate_kbps = (best["bitrate"].as_u64().unwrap_or(128_000) / 1000) as u32;
+    let bitrate_kbps = best["averageBitrate"]
+        .as_u64()
+        .or_else(|| best["bitrate"].as_u64())
+        .unwrap_or(128_000) as u32
+        / 1000;
     let content_length = best["contentLength"]
         .as_str()
         .and_then(|s| s.parse::<u64>().ok())

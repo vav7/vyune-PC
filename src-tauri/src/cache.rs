@@ -45,7 +45,8 @@ impl CacheDb {
                  id TEXT PRIMARY KEY,
                  payload TEXT NOT NULL,
                  played_at INTEGER NOT NULL
-             );",
+             );
+             DELETE FROM kv_cache WHERE key LIKE 'search%' AND length(value) < 100;",
         )?;
 
         Ok(Self {

@@ -205,7 +205,8 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
         });
     }
 
-    let key = format!("search_v2:{}", q.to_lowercase());
+    // Reject poisoned empty cache entries written by earlier versions
+    let key = format!("search_v3:{}", q.to_lowercase());
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(res) = serde_json::from_str::<SearchResults>(&cached) {
             return Ok(res);
@@ -227,8 +228,15 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
         playlists,
         artists,
     };
-    if let Ok(json) = serde_json::to_string(&res) {
-        state.db.set_cached(&key, &json, 1200);
+    // NEVER cache empty search results from transient network timeouts!
+    if !res.tracks.is_empty()
+        || !res.albums.is_empty()
+        || !res.playlists.is_empty()
+        || !res.artists.is_empty()
+    {
+        if let Ok(json) = serde_json::to_string(&res) {
+            state.db.set_cached(&key, &json, 1200);
+        }
     }
     Ok(res)
 }

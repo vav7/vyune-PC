@@ -5,7 +5,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use futures_util::StreamExt;
 use reqwest::Client;
 use rtrb::{Producer, RingBuffer};
 use symphonia::core::audio::SampleBuffer;
@@ -20,146 +19,381 @@ use tauri::{AppHandle, Emitter};
 
 use crate::models::PlaybackState;
 
-// 32 KB prebuffer starts playback almost immediately while remaining chunks stream ahead
-const INITIAL_PREBUFFER_BYTES: usize = 32 * 1024;
-const GOOG_CHUNK_SIZE: u64 = 512 * 1024;
+// Parallel block-based seek-aware downloader:
+// Block 0 is small (64 KB) so decoding starts on the very first block while 4 workers pull ahead.
+const FIRST_BLOCK: u64 = 64 * 1024;
+const BLOCK_SIZE: u64 = 256 * 1024;
+const WORKERS: usize = 4;
+const MAX_RETRIES: u32 = 4;
+const STALL_TIMEOUT: Duration = Duration::from_secs(15);
 
-struct SharedBuffer {
-    data: Vec<u8>,
-    total_len: Option<u64>,
-    finished: bool,
-    failed: Option<String>,
+fn block_start(idx: usize) -> u64 {
+    if idx == 0 {
+        0
+    } else {
+        FIRST_BLOCK + (idx as u64 - 1) * BLOCK_SIZE
+    }
+}
+
+fn block_of(pos: u64) -> usize {
+    if pos < FIRST_BLOCK {
+        0
+    } else {
+        1 + ((pos - FIRST_BLOCK) / BLOCK_SIZE) as usize
+    }
+}
+
+fn block_count(total: u64) -> usize {
+    if total == 0 {
+        0
+    } else {
+        block_of(total - 1) + 1
+    }
+}
+
+fn host_of(url: &str) -> Option<&str> {
+    url.split_once("://")?.1.split(['/', ':', '?']).next()
+}
+
+/// Switch a stalled/unreachable googlevideo URL to its backup cluster (`mn` + `fvip`).
+fn second_host(url: &str) -> Option<String> {
+    let host = host_of(url)?;
+    if !host.ends_with(".googlevideo.com") {
+        return None;
+    }
+    let query = url.split_once('?')?.1;
+    let param = |name: &str| {
+        query
+            .split('&')
+            .find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
+    };
+    let mn = param("mn")?.replace("%2C", ",").replace("%2c", ",");
+    let cluster = mn.split(',').nth(1)?;
+    let server = param("fvip")?;
+    if !cluster.starts_with("sn-") || server.is_empty() || !server.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let next = format!("rr{server}---{cluster}.googlevideo.com");
+    (next != host).then(|| url.replacen(&format!("//{host}"), &format!("//{next}"), 1))
+}
+
+struct BlockInner {
+    blocks: Vec<Option<Vec<u8>>>,
+    in_flight: Vec<bool>,
+    want: usize,
+    error: Option<String>,
     aborted: bool,
 }
 
-struct SharedStream {
-    inner: Mutex<SharedBuffer>,
-    cvar: Condvar,
+pub(crate) struct BlockBuffer {
+    inner: Mutex<BlockInner>,
+    ready: Condvar,
+    pub total: u64,
 }
 
-impl SharedStream {
-    fn new(total_len: Option<u64>) -> Arc<Self> {
-        let cap = total_len.map(|n| n.min(256 * 1024) as usize).unwrap_or(256 * 1024);
+impl BlockBuffer {
+    pub fn new(total: u64) -> Arc<Self> {
+        let n = block_count(total);
         Arc::new(Self {
-            inner: Mutex::new(SharedBuffer {
-                data: Vec::with_capacity(cap),
-                total_len,
-                finished: false,
-                failed: None,
+            inner: Mutex::new(BlockInner {
+                blocks: vec![None; n],
+                in_flight: vec![false; n],
+                want: 0,
+                error: None,
                 aborted: false,
             }),
-            cvar: Condvar::new(),
+            ready: Condvar::new(),
+            total,
         })
     }
 
-    fn abort(&self) {
+    pub fn abort(&self) {
         if let Ok(mut g) = self.inner.lock() {
             g.aborted = true;
-            self.cvar.notify_all();
+            self.ready.notify_all();
         }
     }
 
-    fn wait_for_bytes(&self, target: usize) -> Result<(), String> {
+    fn claim(&self) -> Option<usize> {
+        let mut g = self.inner.lock().ok()?;
+        if g.aborted || g.error.is_some() {
+            return None;
+        }
+        let n = g.blocks.len();
+        if n == 0 {
+            return None;
+        }
+        let start = g.want.min(n - 1);
+        for i in (start..n).chain(0..start) {
+            if g.blocks[i].is_none() && !g.in_flight[i] {
+                g.in_flight[i] = true;
+                return Some(i);
+            }
+        }
+        None
+    }
+
+    fn put(&self, idx: usize, data: Vec<u8>) {
+        if let Ok(mut g) = self.inner.lock() {
+            if idx < g.blocks.len() {
+                g.blocks[idx] = Some(data);
+                g.in_flight[idx] = false;
+                self.ready.notify_all();
+            }
+        }
+    }
+
+    fn release(&self, idx: usize) {
+        if let Ok(mut g) = self.inner.lock() {
+            if idx < g.in_flight.len() {
+                g.in_flight[idx] = false;
+            }
+        }
+    }
+
+    fn fail(&self, msg: String) {
+        if let Ok(mut g) = self.inner.lock() {
+            if g.error.is_none() {
+                g.error = Some(msg);
+            }
+            self.ready.notify_all();
+        }
+    }
+
+    fn range(&self, idx: usize) -> (u64, u64) {
+        let start = block_start(idx);
+        let end = block_start(idx + 1).min(self.total).saturating_sub(1);
+        (start, end)
+    }
+
+    fn wait_for_block(&self, idx: usize) -> Result<(), String> {
         let mut g = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
-        while g.data.len() < target && !g.finished && !g.aborted && g.failed.is_none() {
+        if idx >= g.blocks.len() {
+            return Ok(());
+        }
+        g.want = idx;
+        while g.blocks[idx].is_none() && !g.aborted && g.error.is_none() {
             let (ng, _) = self
-                .cvar
+                .ready
                 .wait_timeout(g, Duration::from_millis(120))
                 .map_err(|_| "wait error".to_string())?;
             g = ng;
         }
-        if let Some(ref e) = g.failed {
-            return Err(e.clone());
-        }
         if g.aborted {
             return Err("aborted".to_string());
+        }
+        if let Some(ref e) = g.error {
+            return Err(e.clone());
         }
         Ok(())
     }
 }
 
-struct StreamReader {
-    shared: Arc<SharedStream>,
+pub(crate) struct BlockReader {
+    buf: Arc<BlockBuffer>,
     pos: u64,
 }
 
-impl Read for StreamReader {
-    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+impl BlockReader {
+    pub fn new(buf: Arc<BlockBuffer>) -> Self {
+        Self { buf, pos: 0 }
+    }
+}
+
+impl Read for BlockReader {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        if self.pos >= self.buf.total {
+            return Ok(0);
+        }
+        let idx = block_of(self.pos);
+        let b_start = block_start(idx);
+        let offset = (self.pos - b_start) as usize;
+
         let mut g = self
-            .shared
+            .buf
             .inner
             .lock()
             .map_err(|_| io::Error::new(io::ErrorKind::Other, "lock poisoned"))?;
-
-        loop {
-            if g.aborted {
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "aborted"));
-            }
-            let pos_usize = self.pos as usize;
-            if pos_usize < g.data.len() {
-                let avail = &g.data[pos_usize..];
-                let n = avail.len().min(buf.len());
-                buf[..n].copy_from_slice(&avail[..n]);
-                self.pos += n as u64;
-                return Ok(n);
-            }
-            if g.finished {
-                return Ok(0);
-            }
-            if let Some(ref err) = g.failed {
-                return Err(io::Error::new(io::ErrorKind::Other, err.clone()));
-            }
+        g.want = idx;
+        while g.blocks.get(idx).and_then(|b| b.as_ref()).is_none() && !g.aborted && g.error.is_none()
+        {
             let (ng, _) = self
-                .shared
-                .cvar
+                .buf
+                .ready
                 .wait_timeout(g, Duration::from_millis(120))
                 .map_err(|_| io::Error::new(io::ErrorKind::Other, "wait error"))?;
             g = ng;
         }
+        if g.aborted {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "aborted"));
+        }
+        if let Some(ref err) = g.error {
+            return Err(io::Error::new(io::ErrorKind::Other, err.clone()));
+        }
+        let Some(ref data) = g.blocks[idx] else {
+            return Ok(0);
+        };
+        if offset >= data.len() {
+            return Ok(0);
+        }
+        let avail = &data[offset..];
+        let n = avail.len().min(out.len());
+        out[..n].copy_from_slice(&avail[..n]);
+        self.pos += n as u64;
+        Ok(n)
     }
 }
 
-impl Seek for StreamReader {
+impl Seek for BlockReader {
     fn seek(&mut self, style: SeekFrom) -> io::Result<u64> {
-        let g = self
-            .shared
-            .inner
-            .lock()
-            .map_err(|_| io::Error::new(io::ErrorKind::Other, "lock poisoned"))?;
-        let base_len = g.total_len.unwrap_or(g.data.len() as u64) as i64;
         let next = match style {
             SeekFrom::Start(n) => n as i64,
-            SeekFrom::Current(delta) => self.pos as i64 + delta,
-            SeekFrom::End(delta) => base_len + delta,
+            SeekFrom::Current(d) => self.pos as i64 + d,
+            SeekFrom::End(d) => self.buf.total as i64 + d,
         };
         if next < 0 {
             return Err(io::Error::new(io::ErrorKind::InvalidInput, "negative seek"));
         }
-        self.pos = next as u64;
+        self.pos = (next as u64).min(self.buf.total);
         Ok(self.pos)
     }
 }
 
-impl MediaSource for StreamReader {
+impl MediaSource for BlockReader {
     fn is_seekable(&self) -> bool {
         true
     }
 
     fn byte_len(&self) -> Option<u64> {
-        let g = self.shared.inner.lock().ok()?;
-        g.total_len
-            .or_else(|| if g.finished { Some(g.data.len() as u64) } else { None })
+        Some(self.buf.total)
+    }
+}
+
+/// Probe total content length when a non-googlevideo server didn't provide it upfront.
+async fn probe_content_length(client: &Client, url: &str, ua: &str) -> Option<u64> {
+    let res = client
+        .get(url)
+        .header("User-Agent", ua)
+        .header("Range", "bytes=0-0")
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?;
+    if let Some(cr) = res.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+        if let Some(tot) = cr.rsplit('/').next().and_then(|s| s.trim().parse::<u64>().ok()) {
+            return Some(tot);
+        }
+    }
+    res.content_length()
+}
+
+/// Spawn 4 concurrent range workers filling `buf`.
+/// Uses `&range=a-b` query param for googlevideo.com and standard `Range:` header otherwise.
+pub(crate) fn spawn_parallel_download(
+    client: Client,
+    url: String,
+    user_agent: String,
+    buf: Arc<BlockBuffer>,
+    stop_flag: Arc<AtomicBool>,
+) {
+    let current_url = Arc::new(tokio::sync::Mutex::new(url));
+    for _ in 0..WORKERS {
+        let c = client.clone();
+        let u = Arc::clone(&current_url);
+        let ua = user_agent.clone();
+        let b = Arc::clone(&buf);
+        let stop = Arc::clone(&stop_flag);
+        tauri::async_runtime::spawn(async move {
+            loop {
+                if stop.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Some(idx) = b.claim() else {
+                    return;
+                };
+                let (start, end) = b.range(idx);
+                let mut attempt = 0u32;
+
+                loop {
+                    if stop.load(Ordering::Relaxed) {
+                        b.release(idx);
+                        return;
+                    }
+                    let base = u.lock().await.clone();
+                    let is_gv = base.contains("googlevideo.com");
+                    let req = if is_gv {
+                        c.get(format!("{base}&range={start}-{end}"))
+                            .header("User-Agent", &ua)
+                            .timeout(STALL_TIMEOUT)
+                    } else {
+                        c.get(&base)
+                            .header("User-Agent", &ua)
+                            .header("Range", format!("bytes={start}-{end}"))
+                            .timeout(STALL_TIMEOUT)
+                    };
+
+                    match req.send().await {
+                        Ok(resp) if resp.status().is_success() || resp.status().as_u16() == 206 => {
+                            match resp.bytes().await {
+                                Ok(bytes) if !bytes.is_empty() => {
+                                    b.put(idx, bytes.to_vec());
+                                    break;
+                                }
+                                Ok(_) | Err(_) => {
+                                    attempt += 1;
+                                }
+                            }
+                        }
+                        Ok(resp) => {
+                            let code = resp.status().as_u16();
+                            if (code == 403 || code >= 500) && is_gv {
+                                let mut slot = u.lock().await;
+                                if let Some(backup) = second_host(&slot) {
+                                    *slot = backup;
+                                }
+                            }
+                            if attempt >= MAX_RETRIES {
+                                b.fail(format!("HTTP {code} fetching audio block {idx}"));
+                                return;
+                            }
+                            attempt += 1;
+                        }
+                        Err(e) => {
+                            if is_gv {
+                                let mut slot = u.lock().await;
+                                if let Some(backup) = second_host(&slot) {
+                                    *slot = backup;
+                                }
+                            }
+                            if attempt >= MAX_RETRIES {
+                                b.fail(format!("Network error: {e}"));
+                                return;
+                            }
+                            attempt += 1;
+                        }
+                    }
+
+                    if attempt > MAX_RETRIES {
+                        b.fail(format!("Block {idx} failed after {MAX_RETRIES} retries"));
+                        return;
+                    }
+                    tokio::time::sleep(Duration::from_millis(250 * attempt as u64)).await;
+                }
+            }
+        });
     }
 }
 
 struct DecodeJob {
     track_id: String,
     url: String,
+    user_agent: String,
+    content_length: Option<u64>,
     duration_hint: f64,
-    shared: Arc<SharedStream>,
     stop_flag: Arc<AtomicBool>,
     seek_req_ms: Arc<AtomicU64>,
     position_ms: Arc<AtomicU64>,
+    buf_slot: Arc<Mutex<Option<Arc<BlockBuffer>>>>,
 }
 
 enum ControlMsg {
@@ -179,16 +413,20 @@ enum ControlMsg {
 struct ActiveHandle {
     track_id: String,
     duration_sec: f64,
-    shared: Arc<SharedStream>,
     stop_flag: Arc<AtomicBool>,
     seek_req_ms: Arc<AtomicU64>,
     position_ms: Arc<AtomicU64>,
+    buf_slot: Arc<Mutex<Option<Arc<BlockBuffer>>>>,
 }
 
 impl ActiveHandle {
     fn cancel(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
-        self.shared.abort();
+        if let Ok(mut slot) = self.buf_slot.lock() {
+            if let Some(b) = slot.take() {
+                b.abort();
+            }
+        }
     }
 }
 
@@ -288,192 +526,6 @@ fn emit_state(app: &AppHandle, state: &Arc<Mutex<PlaybackState>>) {
     if let Ok(s) = state.lock() {
         let _ = app.emit("playback:state", s.clone());
     }
-}
-
-fn spawn_downloader(
-    client: Client,
-    url: String,
-    user_agent: String,
-    content_length: Option<u64>,
-    shared: Arc<SharedStream>,
-    stop_flag: Arc<AtomicBool>,
-) {
-    let is_googlevideo = url.contains("googlevideo.com");
-    tauri::async_runtime::spawn(async move {
-        if is_googlevideo {
-            let mut offset: u64 = 0;
-            let mut total_opt: Option<u64> = content_length;
-
-            while !stop_flag.load(Ordering::Relaxed) {
-                let end = match total_opt {
-                    Some(total) if offset >= total => break,
-                    Some(total) => (offset + GOOG_CHUNK_SIZE - 1).min(total - 1),
-                    None => offset + GOOG_CHUNK_SIZE - 1,
-                };
-
-                let res = client
-                    .get(&url)
-                    .header("User-Agent", &user_agent)
-                    .header("Range", format!("bytes={offset}-{end}"))
-                    .timeout(Duration::from_secs(20))
-                    .send()
-                    .await;
-
-                let resp = match res {
-                    Ok(r) if r.status().is_success() || r.status().as_u16() == 206 => r,
-                    Ok(r) => {
-                        if let Ok(mut g) = shared.inner.lock() {
-                            if g.data.is_empty() {
-                                g.failed = Some(format!("HTTP {}", r.status()));
-                            }
-                            g.finished = true;
-                            shared.cvar.notify_all();
-                        }
-                        return;
-                    }
-                    Err(e) => {
-                        if let Ok(mut g) = shared.inner.lock() {
-                            if g.data.is_empty() {
-                                g.failed = Some(e.to_string());
-                            }
-                            g.finished = true;
-                            shared.cvar.notify_all();
-                        }
-                        return;
-                    }
-                };
-
-                if total_opt.is_none() {
-                    if let Some(cr) = resp
-                        .headers()
-                        .get("content-range")
-                        .and_then(|v| v.to_str().ok())
-                    {
-                        if let Some(tot) = cr
-                            .rsplit('/')
-                            .next()
-                            .and_then(|s| s.trim().parse::<u64>().ok())
-                        {
-                            total_opt = Some(tot);
-                            if let Ok(mut g) = shared.inner.lock() {
-                                g.total_len = Some(tot);
-                                g.data.reserve(tot.min(18 * 1024 * 1024) as usize);
-                            }
-                        }
-                    }
-                }
-
-                let mut got_any = false;
-                let mut stream = resp.bytes_stream();
-                while let Some(chunk) = stream.next().await {
-                    if stop_flag.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    match chunk {
-                        Ok(bytes) if !bytes.is_empty() => {
-                            got_any = true;
-                            offset += bytes.len() as u64;
-                            if let Ok(mut g) = shared.inner.lock() {
-                                if g.aborted {
-                                    return;
-                                }
-                                g.data.extend_from_slice(&bytes);
-                                shared.cvar.notify_all();
-                            }
-                        }
-                        Ok(_) => {}
-                        Err(e) => {
-                            if let Ok(mut g) = shared.inner.lock() {
-                                if g.data.is_empty() {
-                                    g.failed = Some(e.to_string());
-                                }
-                                g.finished = true;
-                                shared.cvar.notify_all();
-                            }
-                            return;
-                        }
-                    }
-                }
-
-                if !got_any {
-                    break;
-                }
-                if let Some(total) = total_opt {
-                    if offset >= total {
-                        break;
-                    }
-                }
-            }
-
-            if let Ok(mut g) = shared.inner.lock() {
-                g.finished = true;
-                shared.cvar.notify_all();
-            }
-            return;
-        }
-
-        // Standard progressive HTTP stream (JioSaavn 320 kbps AAC / Akamai CDN)
-        let res = client
-            .get(&url)
-            .header("User-Agent", &user_agent)
-            .timeout(Duration::from_secs(120))
-            .send()
-            .await;
-
-        let resp = match res {
-            Ok(r) if r.status().is_success() => r,
-            Ok(r) => {
-                if let Ok(mut g) = shared.inner.lock() {
-                    g.failed = Some(format!("HTTP {}", r.status()));
-                    shared.cvar.notify_all();
-                }
-                return;
-            }
-            Err(e) => {
-                if let Ok(mut g) = shared.inner.lock() {
-                    g.failed = Some(e.to_string());
-                    shared.cvar.notify_all();
-                }
-                return;
-            }
-        };
-
-        if let Some(len) = resp.content_length() {
-            if let Ok(mut g) = shared.inner.lock() {
-                g.total_len = Some(len);
-                g.data.reserve(len.min(18 * 1024 * 1024) as usize);
-            }
-        }
-
-        let mut stream = resp.bytes_stream();
-        while let Some(chunk) = stream.next().await {
-            if stop_flag.load(Ordering::Relaxed) {
-                break;
-            }
-            match chunk {
-                Ok(bytes) => {
-                    if let Ok(mut g) = shared.inner.lock() {
-                        if g.aborted {
-                            break;
-                        }
-                        g.data.extend_from_slice(&bytes);
-                        shared.cvar.notify_all();
-                    }
-                }
-                Err(e) => {
-                    if let Ok(mut g) = shared.inner.lock() {
-                        g.failed = Some(e.to_string());
-                        shared.cvar.notify_all();
-                    }
-                    return;
-                }
-            }
-        }
-        if let Ok(mut g) = shared.inner.lock() {
-            g.finished = true;
-            shared.cvar.notify_all();
-        }
-    });
 }
 
 fn open_warm_output(
@@ -590,8 +642,6 @@ fn audio_supervisor(
     volume_bits: Arc<AtomicU32>,
     state: Arc<Mutex<PlaybackState>>,
 ) {
-    // Open WASAPI output stream ONCE at startup and keep it warm forever!
-    // Track switching becomes instant (sub-ms hardware handoff, zero reopen lag).
     let paused = Arc::new(AtomicBool::new(true));
     let clear_ring = Arc::new(AtomicBool::new(false));
     let played_frames = Arc::new(AtomicU64::new(0));
@@ -607,6 +657,7 @@ fn audio_supervisor(
         Some((stream, producer, dst_rate, ring_capacity)) => {
             let (jtx, jrx) = mpsc::channel::<DecodeJob>();
             let dec_app = app.clone();
+            let dec_client = client.clone();
             let dec_state = Arc::clone(&state);
             let dec_paused = Arc::clone(&paused);
             let dec_clear = Arc::clone(&clear_ring);
@@ -617,6 +668,7 @@ fn audio_supervisor(
                 .spawn(move || {
                     decoder_worker(
                         dec_app,
+                        dec_client,
                         dec_state,
                         jrx,
                         producer,
@@ -649,7 +701,6 @@ fn audio_supervisor(
                     prev.cancel();
                 }
 
-                // Clear old ring samples immediately and unpause hardware output
                 clear_ring.store(true, Ordering::SeqCst);
                 played_frames.store(0, Ordering::Relaxed);
                 paused.store(false, Ordering::SeqCst);
@@ -664,10 +715,10 @@ fn audio_supervisor(
                     continue;
                 };
 
-                let shared = SharedStream::new(content_length);
                 let stop_flag = Arc::new(AtomicBool::new(false));
                 let seek_req_ms = Arc::new(AtomicU64::new(u64::MAX));
                 let position_ms = Arc::new(AtomicU64::new(0));
+                let buf_slot = Arc::new(Mutex::new(None));
 
                 if let Ok(mut s) = state.lock() {
                     s.track_id = Some(track_id.clone());
@@ -682,32 +733,25 @@ fn audio_supervisor(
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36".to_string()
                 });
 
-                spawn_downloader(
-                    client.clone(),
-                    url.clone(),
-                    ua,
-                    content_length,
-                    Arc::clone(&shared),
-                    Arc::clone(&stop_flag),
-                );
-
                 let _ = tx.send(DecodeJob {
                     track_id: track_id.clone(),
                     url,
+                    user_agent: ua,
+                    content_length,
                     duration_hint,
-                    shared: Arc::clone(&shared),
                     stop_flag: Arc::clone(&stop_flag),
                     seek_req_ms: Arc::clone(&seek_req_ms),
                     position_ms: Arc::clone(&position_ms),
+                    buf_slot: Arc::clone(&buf_slot),
                 });
 
                 active = Some(ActiveHandle {
                     track_id,
                     duration_sec: duration_hint,
-                    shared,
                     stop_flag,
                     seek_req_ms,
                     position_ms,
+                    buf_slot,
                 });
             }
             Ok(ControlMsg::Pause) => {
@@ -786,6 +830,7 @@ fn audio_supervisor(
 #[allow(clippy::too_many_arguments)]
 fn decoder_worker(
     app: AppHandle,
+    client: Client,
     state: Arc<Mutex<PlaybackState>>,
     job_rx: mpsc::Receiver<DecodeJob>,
     mut producer: Producer<f32>,
@@ -796,14 +841,13 @@ fn decoder_worker(
     played_frames: Arc<AtomicU64>,
 ) {
     while let Ok(mut job) = job_rx.recv() {
-        // Coalesce rapid clicks: always jump straight to the latest queued song!
         while let Ok(newer) = job_rx.try_recv() {
             job.stop_flag.store(true, Ordering::SeqCst);
-            job.shared.abort();
             job = newer;
         }
         decode_single_job(
             &app,
+            &client,
             &state,
             &job,
             &mut producer,
@@ -819,6 +863,7 @@ fn decoder_worker(
 #[allow(clippy::too_many_arguments)]
 fn decode_single_job(
     app: &AppHandle,
+    client: &Client,
     state: &Arc<Mutex<PlaybackState>>,
     job: &DecodeJob,
     producer: &mut Producer<f32>,
@@ -830,6 +875,7 @@ fn decode_single_job(
 ) {
     let fail = |msg: String| {
         if !job.stop_flag.load(Ordering::Relaxed) {
+            eprintln!("[audio] fail ({}): {msg}", job.track_id);
             if let Ok(mut s) = state.lock() {
                 if s.track_id.as_deref() == Some(&job.track_id) {
                     s.status = "error".to_string();
@@ -840,17 +886,44 @@ fn decode_single_job(
         }
     };
 
-    if let Err(e) = job.shared.wait_for_bytes(INITIAL_PREBUFFER_BYTES) {
+    // Determine exact total byte length so 4 parallel workers can fetch any block immediately
+    let total = match job.content_length {
+        Some(len) if len > 0 => len,
+        _ => {
+            let c = client.clone();
+            let u = job.url.clone();
+            let ua = job.user_agent.clone();
+            match tauri::async_runtime::block_on(probe_content_length(&c, &u, &ua)) {
+                Some(len) if len > 0 => len,
+                _ => {
+                    fail("Could not determine audio stream length".to_string());
+                    return;
+                }
+            }
+        }
+    };
+
+    let buf = BlockBuffer::new(total);
+    if let Ok(mut slot) = job.buf_slot.lock() {
+        *slot = Some(Arc::clone(&buf));
+    }
+
+    spawn_parallel_download(
+        client.clone(),
+        job.url.clone(),
+        job.user_agent.clone(),
+        Arc::clone(&buf),
+        Arc::clone(&job.stop_flag),
+    );
+
+    if let Err(e) = buf.wait_for_block(0) {
         if e != "aborted" {
             fail(format!("Buffer failed: {e}"));
         }
         return;
     }
 
-    let reader = StreamReader {
-        shared: Arc::clone(&job.shared),
-        pos: 0,
-    };
+    let reader = BlockReader::new(Arc::clone(&buf));
     let mss = MediaSourceStream::new(Box::new(reader), Default::default());
 
     let mut hint = Hint::new();
@@ -861,7 +934,7 @@ fn decode_single_job(
         || lower_url.contains("mime=audio%2fmp4")
         || lower_url.contains("mime=audio/mp4")
         || lower_url.contains("itag=140")
-        || lower_url.contains("itag=141")
+        || lower_url.contains("itag=139")
         || lower_url.contains("googlevideo.com")
     {
         hint.with_extension("mp4");
@@ -916,7 +989,6 @@ fn decode_single_job(
             }
         };
 
-    // Signal playing immediately on warm hardware stream!
     played_frames.store(0, Ordering::Relaxed);
     clear_ring.store(true, Ordering::SeqCst);
     paused.store(false, Ordering::SeqCst);
@@ -995,12 +1067,12 @@ fn decode_single_job(
             continue;
         }
 
-        let buf = sample_buf.get_or_insert_with(|| SampleBuffer::<f32>::new(frames as u64, spec));
-        if buf.capacity() < frames * src_channels {
-            *buf = SampleBuffer::<f32>::new(frames as u64, spec);
+        let sbuf = sample_buf.get_or_insert_with(|| SampleBuffer::<f32>::new(frames as u64, spec));
+        if sbuf.capacity() < frames * src_channels {
+            *sbuf = SampleBuffer::<f32>::new(frames as u64, spec);
         }
-        buf.copy_interleaved_ref(decoded);
-        let samples = buf.samples();
+        sbuf.copy_interleaved_ref(decoded);
+        let samples = sbuf.samples();
 
         while (frac_pos as usize) < frames {
             if job.stop_flag.load(Ordering::Relaxed)
