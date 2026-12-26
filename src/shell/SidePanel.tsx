@@ -11,7 +11,7 @@ export function SidePanel() {
 
   return (
     <Show when={mode()}>
-      <aside class="vy-pane flex h-full min-h-0 flex-col overflow-hidden">
+      <aside class="vy-pane vy-panel-enter flex h-full min-h-0 flex-col overflow-hidden">
         <div class="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.08] px-4">
           <div class="flex gap-1">
             <button

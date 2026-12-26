@@ -16,7 +16,7 @@ use tauri::{Manager, State};
 use crate::audio::AudioEngine;
 use crate::cache::CacheDb;
 use crate::models::{
-    AlbumDetail, ArtistDetail, GenreCategory, HomeFeed, LyricsPayload, MediaCard, PlaybackState,
+    AlbumDetail, ArtistDetail, GenreCategory, HomeFeed, LyricsPayload, PlaybackState,
     PlaylistDetail, SearchResults, Shelf, Track,
 };
 
@@ -28,7 +28,7 @@ struct AppState {
 
 #[tauri::command]
 async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
-    const CACHE_KEY: &str = "home_feed_v2";
+    const CACHE_KEY: &str = "home_feed_v3";
     if let Some(cached) = state.db.get_cached(CACHE_KEY) {
         if let Ok(feed) = serde_json::from_str::<HomeFeed>(&cached) {
             return Ok(feed);
@@ -36,39 +36,27 @@ async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
     }
 
     let c = &state.http;
-    // Direct YouTube Music global charts + Apple Music albums + YTM curated playlists in parallel!
-    let (global_pl, hits_pl, apple_albums, global_playlists, chill_playlists, india_playlists) = tokio::join!(
+    // 100% pure InnerTube parallel load — skips slow 3.6s Apple RSS so Home opens fast!
+    let (global_pl, new_albums, global_playlists, chill_playlists, india_playlists) = tokio::join!(
         innertube::get_playlist_detail(c, "PLDIoUOhQQPlWc-Kd6TCjTRIl0Z6fSQV0X"),
-        innertube::get_playlist_detail(c, "PLO7-VO1D0_6MlO4UxJWFBUq3U-7zoIBf7"),
-        apple::fetch_top_albums(c, "us", 14),
+        innertube::search_albums(c, "new releases 2026", 14),
         innertube::search_playlists(c, "Top Global Hits", 12),
         innertube::search_playlists(c, "Late Night Chill", 12),
         innertube::search_playlists(c, "Trending Bollywood Hits", 12),
     );
 
-    let mut global_tracks = global_pl
-        .map(|p| p.tracks)
-        .filter(|t| !t.is_empty())
-        .or_else(|| hits_pl.map(|p| p.tracks))
-        .unwrap_or_default();
+    let mut global_tracks = global_pl.map(|p| p.tracks).unwrap_or_default();
     global_tracks.truncate(20);
 
-    // Fallback to YTM search if chart playlists returned empty
     if global_tracks.len() < 6 {
         global_tracks = innertube::search_songs(c, "global top hits 2026", 16).await;
     }
-
-    let new_releases: Vec<MediaCard> = if !apple_albums.is_empty() {
-        apple_albums
-    } else {
-        innertube::search_albums(c, "new releases 2026", 14).await
-    };
 
     let mut shelves = Vec::new();
     if !global_playlists.is_empty() {
         shelves.push(Shelf {
             title: "Global Essentials".to_string(),
-            detail: Some("Curated directly from YouTube Music".to_string()),
+            detail: Some("Curated playlists from YouTube Music".to_string()),
             items: global_playlists,
         });
     }
@@ -89,7 +77,7 @@ async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
 
     let feed = HomeFeed {
         global_tracks,
-        new_releases,
+        new_releases: new_albums,
         shelves,
     };
 
@@ -446,8 +434,11 @@ fn list_history(state: State<'_, AppState>, limit: Option<usize>) -> Vec<Track> 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let http = Client::builder()
-        .pool_max_idle_per_host(12)
-        .connect_timeout(Duration::from_secs(6))
+        .pool_max_idle_per_host(16)
+        .pool_idle_timeout(Duration::from_secs(90))
+        .tcp_keepalive(Duration::from_secs(30))
+        .tcp_nodelay(true)
+        .connect_timeout(Duration::from_secs(5))
         .build()
         .expect("failed to build reqwest client");
 
@@ -455,7 +446,7 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(move |app| {
-            // Pre-warm InnerTube visitorData on startup so the very first click plays instantly!
+            // Pre-warm InnerTube visitorData + TLS connection pool in background on startup
             let warm_http = http.clone();
             tauri::async_runtime::spawn(async move {
                 let _ = innertube::get_visitor_data(&warm_http).await;

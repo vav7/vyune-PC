@@ -51,8 +51,16 @@ export function TrackRow(props: {
             isActive() ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
           }`}
         >
-          <Show when={isPlaying()} fallback={<Play size={15} fill="currentColor" />}>
-            <Pause size={15} fill="currentColor" />
+          <Show
+            when={isPlaying()}
+            fallback={<Play size={15} fill="currentColor" class="translate-x-[1px]" />}
+          >
+            <span class="flex items-end gap-[2.5px] group-hover:hidden">
+              <span class="vy-eq-bar" />
+              <span class="vy-eq-bar" />
+              <span class="vy-eq-bar" />
+            </span>
+            <Pause size={15} fill="currentColor" class="hidden group-hover:block" />
           </Show>
         </span>
       </button>

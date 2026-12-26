@@ -353,6 +353,168 @@ dialog.vy-palette[open] {
   transform-origin: left center;
 }
 
+/* ---- Smooth GPU-composited motion & transitions ---- */
+@keyframes vy-page-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.vy-page-enter {
+  animation: vy-page-in 260ms var(--ease-glide) both;
+}
+
+@keyframes vy-pill-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 22px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.vy-pill {
+  animation: vy-pill-in 340ms ease-out both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .vy-pill {
+    animation: vy-pill-in 420ms linear(0, 0.42 14%, 1.04 38%, 0.99 66%, 1) both;
+  }
+}
+
+@keyframes vy-fs-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 32px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.vy-fs-enter {
+  animation: vy-fs-in 320ms var(--ease-panel) both;
+}
+
+/* Sliding active sidebar indicator pill */
+.vy-nav-indicator {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  transition: transform 280ms var(--ease-panel), height 220ms var(--ease-panel), opacity 180ms ease;
+}
+
+/* Crisp dark shimmer skeleton (zero harsh pulse) */
+@keyframes vy-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.vy-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(255, 255, 255, 0.095) 50%,
+    rgba(255, 255, 255, 0.04) 75%
+  );
+  background-size: 200% 100%;
+  animation: vy-shimmer 1.45s ease-in-out infinite;
+}
+
+/* Live equalizer bars for active playing track row */
+@keyframes vy-eq {
+  0%, 100% { transform: scaleY(0.28); }
+  50% { transform: scaleY(1); }
+}
+
+.vy-eq-bar {
+  width: 2.5px;
+  height: 12px;
+  border-radius: 99px;
+  background: #ff4f62;
+  transform-origin: bottom;
+  animation: vy-eq 0.78s ease-in-out infinite;
+}
+
+.vy-eq-bar:nth-child(2) {
+  animation-delay: -0.26s;
+  animation-duration: 0.64s;
+}
+
+.vy-eq-bar:nth-child(3) {
+  animation-delay: -0.52s;
+  animation-duration: 0.86s;
+}
+
+/* Smooth breathing album artwork on full-screen player */
+.vy-fs-art {
+  transition: transform 460ms var(--ease-panel), box-shadow 460ms ease;
+}
+
+.vy-fs-art[data-playing='true'] {
+  transform: scale(1);
+}
+
+.vy-fs-art[data-playing='false'] {
+  transform: scale(0.93);
+}
+
+/* Side panel glide-in */
+@keyframes vy-panel-in {
+  from {
+    opacity: 0;
+    transform: translate3d(18px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.vy-panel-enter {
+  animation: vy-panel-in 260ms var(--ease-panel) both;
+}
+
+/* ---- Responsive desktop breakpoints ---- */
+@media (max-width: 1120px) {
+  :root {
+    --sidebar-w: 224px;
+    --panel-w: 276px;
+  }
+}
+
+@media (max-width: 960px) {
+  :root {
+    --sidebar-w: 204px;
+  }
+  .vy-hero-art {
+    width: 164px !important;
+    height: 164px !important;
+  }
+  .vy-fs-grid {
+    grid-template-columns: 1fr !important;
+    overflow-y: auto;
+  }
+}
+
 /* ---- Respect reduced motion ---- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

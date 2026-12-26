@@ -1,5 +1,5 @@
-import { onCleanup, onMount, Show } from 'solid-js';
-import { Route, Router, type RouteSectionProps } from '@solidjs/router';
+import { createEffect, onCleanup, onMount, Show } from 'solid-js';
+import { Route, Router, useLocation, type RouteSectionProps } from '@solidjs/router';
 import { PanelLeft } from 'lucide-solid';
 import { AppBackground } from '@/components/AppBackground';
 import { CommandPalette } from '@/components/CommandPalette';
@@ -22,6 +22,17 @@ import ArtistPage from '@/pages/ArtistPage';
 import PlaylistPage from '@/pages/PlaylistPage';
 
 function Shell(props: RouteSectionProps) {
+  const location = useLocation();
+  let pageWrap!: HTMLDivElement;
+
+  createEffect(() => {
+    void location.pathname;
+    if (!pageWrap) return;
+    pageWrap.classList.remove('vy-page-enter');
+    void pageWrap.offsetWidth;
+    pageWrap.classList.add('vy-page-enter');
+  });
+
   onMount(() => {
     playerStore.initListeners();
     void libraryStore.load();
@@ -80,7 +91,9 @@ function Shell(props: RouteSectionProps) {
             </button>
             <WindowControls />
           </div>
-          <main class="vy-scroll min-h-0 flex-1">{props.children}</main>
+          <main class="vy-scroll min-h-0 flex-1">
+            <div ref={pageWrap} class="vy-page-enter min-h-full">{props.children}</div>
+          </main>
         </div>
 
         {/* Right optional docked Lyrics / Up Next panel */}

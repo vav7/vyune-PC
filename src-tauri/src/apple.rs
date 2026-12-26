@@ -50,6 +50,7 @@ pub async fn fetch_top_songs(client: &Client, storefront: &str, limit: usize) ->
 }
 
 /// Fetch latest top albums from Apple Music public RSS feed.
+#[allow(dead_code)]
 pub async fn fetch_top_albums(client: &Client, storefront: &str, limit: usize) -> Vec<MediaCard> {
     let url = format!(
         "https://rss.applemarketingtools.com/api/v2/{}/music/most-played/{}/albums.json",

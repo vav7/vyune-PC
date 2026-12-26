@@ -1,28 +1,54 @@
-import { createResource, For, Show } from 'solid-js';
+import { createSignal, For, onMount, Show } from 'solid-js';
 import { Play } from 'lucide-solid';
 import { Artwork } from '@/components/Artwork';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
 import { api } from '@/lib/api';
 import { joinArtists } from '@/lib/format';
+import { readSwr, writeSwr } from '@/lib/swr';
+import type { HomeFeed } from '@/lib/types';
 import { libraryStore } from '@/store/library';
 import { playerStore } from '@/store/player';
 
+const CACHE_KEY = 'home_feed';
+
 export default function HomePage() {
-  const [feed] = createResource(() => api.getHomeFeed());
+  // Paint instantly from persisted SWR cache on frame 1 (0ms!)
+  const cached = readSwr<HomeFeed>(CACHE_KEY, 30 * 60_000, true);
+  const [feed, setFeed] = createSignal<HomeFeed | null>(cached);
+  const [loading, setLoading] = createSignal(!cached);
+
+  onMount(async () => {
+    try {
+      const fresh = await api.getHomeFeed();
+      if (fresh.globalTracks.length > 0) {
+        setFeed(fresh);
+        writeSwr(CACHE_KEY, fresh, true);
+      }
+    } catch {
+      // keep cached feed if offline
+    } finally {
+      setLoading(false);
+    }
+  });
 
   const heroTrack = () => feed()?.globalTracks?.[0] ?? null;
 
   return (
-    <div class="flex flex-col gap-9 px-6 pt-3 pb-28">
+    <div class="flex flex-col gap-9 px-6 pt-3 pb-32">
       <Show
-        when={!feed.loading || feed()}
+        when={!loading() || feed()}
         fallback={
-          <div class="flex flex-col gap-6 pt-6">
-            <div class="h-[260px] w-full animate-pulse rounded-[16px] bg-white/[0.05]" />
-            <div class="grid grid-cols-2 gap-4">
-              <For each={[1, 2, 3, 4]}>
-                {() => <div class="h-14 animate-pulse rounded-[8px] bg-white/[0.05]" />}
+          <div class="flex flex-col gap-7 pt-2">
+            <div class="vy-skeleton h-[250px] w-full rounded-[16px]" />
+            <div class="grid grid-cols-1 gap-2 lg:grid-cols-2">
+              <For each={[1, 2, 3, 4, 5, 6]}>
+                {() => <div class="vy-skeleton h-14 rounded-[8px]" />}
+              </For>
+            </div>
+            <div class="flex gap-3.5 overflow-hidden">
+              <For each={[1, 2, 3, 4, 5]}>
+                {() => <div class="vy-skeleton h-[200px] w-[168px] shrink-0 rounded-[10px]" />}
               </For>
             </div>
           </div>
@@ -31,17 +57,17 @@ export default function HomePage() {
         {/* Hero spotlight */}
         <Show when={heroTrack()}>
           {(hero) => (
-            <section class="relative overflow-hidden rounded-[16px] border border-white/10 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-black/30 p-7">
+            <section class="relative overflow-hidden rounded-[18px] border border-white/10 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-black/30 p-7 transition-colors hover:border-white/16">
               <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-8">
                 <div class="flex min-w-0 flex-col items-start gap-3">
                   <span class="rounded-full bg-[#c11b2e]/25 px-2.5 py-0.5 text-[10.5px] font-bold tracking-[0.1em] text-[#ff6f7d] uppercase">
                     Global #1 Spotlight
                   </span>
-                  <h1 class="line-clamp-2 text-[34px] leading-[1.08] font-bold tracking-[-0.03em] text-white">
+                  <h1 class="line-clamp-2 text-[clamp(24px,3.2vw,36px)] leading-[1.06] font-bold tracking-[-0.03em] text-white">
                     {hero().title}
                   </h1>
                   <p class="text-[15px] font-medium text-white/65">{joinArtists(hero().artists)}</p>
-                  <div class="mt-2 flex items-center gap-3">
+                  <div class="mt-2 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       class="vy-btn vy-btn-primary"
@@ -52,13 +78,13 @@ export default function HomePage() {
                     </button>
                     <Show when={hero().bitrateKbps}>
                       <span class="rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-white/70">
-                        {hero().bitrateKbps} kbps AAC
+                        Studio Audio
                       </span>
                     </Show>
                   </div>
                 </div>
-                <div class="shrink-0 overflow-hidden rounded-[14px] shadow-[0_20px_50px_-14px_rgba(0,0,0,0.85)]">
-                  <Artwork src={hero().thumb} alt={hero().title} size={210} class="rounded-[14px]" priority />
+                <div class="vy-hero-art size-[204px] shrink-0 overflow-hidden rounded-[14px] shadow-[0_22px_54px_-14px_rgba(0,0,0,0.85)] transition-transform duration-300 hover:scale-[1.03]">
+                  <Artwork src={hero().thumb} alt={hero().title} class="size-full rounded-[14px]" priority />
                 </div>
               </div>
             </section>
@@ -70,15 +96,15 @@ export default function HomePage() {
           <section class="flex flex-col gap-3">
             <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Recently Played</h2>
             <div class="vy-shelf-row">
-              <For each={libraryStore.history().slice(0, 12)}>
+              <For each={libraryStore.history().slice(0, 14)}>
                 {(track) => (
                   <button
                     type="button"
                     onClick={() => void playerStore.playTrack(track, libraryStore.history())}
-                    class="vy-card group flex w-[144px] flex-col gap-2 rounded-[10px] p-1.5 text-left transition-colors hover:bg-white/[0.05]"
+                    class="vy-card group flex w-[144px] flex-col gap-2 rounded-[10px] p-1.5 text-left transition-colors hover:bg-white/[0.06]"
                   >
                     <div class="relative overflow-hidden rounded-[8px] shadow-md">
-                      <Artwork src={track.thumb} alt={track.title} size={132} class="rounded-[8px]" />
+                      <Artwork src={track.thumb} alt={track.title} size={132} class="rounded-[8px] transition-transform duration-300 group-hover:scale-[1.04]" />
                       <span class="vy-card-platter absolute bottom-2 left-2 grid size-8 place-items-center rounded-full bg-white text-[#0b0b0e] shadow-md">
                         <Play size={14} fill="currentColor" class="translate-x-[1px]" />
                       </span>
@@ -99,7 +125,7 @@ export default function HomePage() {
               <h2 class="text-[20px] font-bold tracking-[-0.02em] text-white">Global Top Tracks</h2>
               <button
                 type="button"
-                class="text-[12.5px] font-medium text-[#ff4f62] hover:underline"
+                class="text-[12.5px] font-medium text-[#ff4f62] transition-opacity hover:opacity-80"
                 onClick={() => {
                   const list = feed()?.globalTracks ?? [];
                   if (list.length) void playerStore.playTrack(list[0], list);

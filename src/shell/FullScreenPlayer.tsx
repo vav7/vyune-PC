@@ -40,7 +40,7 @@ export function FullScreenPlayer() {
       {(track) => {
         const liked = () => libraryStore.isFavorite(track().id);
         return (
-          <div class="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#08080a]/95">
+          <div class="vy-fs-enter fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#08080a]/96">
             {/* Soft ambient glow backdrop */}
             <div class="vy-ambient-bg opacity-90" aria-hidden="true" />
 
@@ -67,13 +67,16 @@ export function FullScreenPlayer() {
 
             {/* Stage */}
             <div
-              class={`relative z-10 mx-auto grid min-h-0 w-full max-w-[1160px] flex-1 items-center gap-12 px-10 pb-10 ${
+              class={`vy-fs-grid relative z-10 mx-auto grid min-h-0 w-full max-w-[1160px] flex-1 items-center gap-12 px-10 pb-10 ${
                 showLyrics() ? 'grid-cols-[minmax(300px,420px)_minmax(0,1fr)]' : 'grid-cols-1 place-items-center'
               }`}
             >
               {/* Artwork + controls column */}
               <div class="flex w-full max-w-[400px] flex-col gap-6">
-                <div class="overflow-hidden rounded-[16px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)]">
+                <div
+                  data-playing={playerStore.playing() ? 'true' : 'false'}
+                  class="vy-fs-art overflow-hidden rounded-[16px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)]"
+                >
                   <Artwork src={track().thumb} alt={track().title} class="aspect-square w-full rounded-[16px]" priority />
                 </div>
 
