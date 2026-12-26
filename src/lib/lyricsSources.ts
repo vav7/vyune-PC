@@ -1,4 +1,4 @@
-import type { LyricsPayload, Track } from './types';
+import type { LyricLine, LyricsPayload, Track } from './types';
 import { readTtml } from './timedLyrics';
 export const WEB_PROVIDERS = [
   ['lyricsplus', 'LyricsPlus'],
@@ -40,7 +40,7 @@ export function validatedLyricsOrigin(raw: string): string | null {
 }
 export function lyricQuality(p: LyricsPayload | null): number {
   if (!p) return 0;
-  if (p.ttml && p.lines.some((line) => line.words?.length)) return 4;
+  if (p.synced && p.lines.some((line) => line.words && line.words.length > 1)) return 4;
   if (p.ttml && p.synced) return 3;
   return p.synced ? 2 : 1;
 }
@@ -57,6 +57,7 @@ type WireResult = {
     source?: unknown;
     providerId?: unknown;
     isSynced?: boolean;
+    isWordSynced?: boolean;
     estimated?: boolean;
     lines?: WireLine[];
   };
@@ -99,12 +100,32 @@ export function normalizeWebLyrics(
           l.timestamp >= 0 &&
           (!track.duration || l.timestamp < track.duration * 1000 + 3000),
       )
-      .map((l) => ({
-        timeMs: l.timestamp as number,
-        text: getText(l),
-        endMs:
-          typeof l.endtime === 'number' && l.endtime > (l.timestamp as number) ? l.endtime : undefined,
-      }))
+      .map((l) => {
+        const timeMs = l.timestamp as number;
+        const endMs =
+          typeof l.endtime === 'number' && Number.isFinite(l.endtime) && l.endtime > timeMs
+            ? l.endtime
+            : undefined;
+        const words: NonNullable<LyricLine['words']> = [];
+        let valid = p.isWordSynced === true && !!endMs && Array.isArray(l.text);
+        for (const t of Array.isArray(l.text) ? l.text : []) {
+          if (
+            typeof t?.text !== 'string' ||
+            typeof t.timestamp !== 'number' ||
+            typeof t.endtime !== 'number' ||
+            !Number.isFinite(t.timestamp) ||
+            !Number.isFinite(t.endtime) ||
+            t.timestamp < (words.at(-1)?.endMs ?? timeMs) ||
+            t.endtime <= t.timestamp ||
+            t.endtime > (endMs ?? 0)
+          ) {
+            valid = false;
+            break;
+          }
+          words.push({ text: t.text, timeMs: t.timestamp, endMs: t.endtime });
+        }
+        return { timeMs, text: getText(l), endMs, words: valid && words.length > 1 ? words : undefined };
+      })
       .filter((l) => l.text.trim())
       .sort((a, b) => a.timeMs - b.timeMs);
     if (lines.length) return { payload: { source, providerId, synced: true, lines }, providers };

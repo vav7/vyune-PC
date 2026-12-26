@@ -1,6 +1,7 @@
 import { createEffect, createResource, onCleanup, Show } from 'solid-js';
 import { A, useParams, useSearchParams } from '@solidjs/router';
 import { ReleaseDetail } from '@/components/ReleaseDetail';
+import { artistPath } from '@/lib/navigation';
 import { appearance } from '@/store/appearance';
 import { api } from '@/lib/api';
 export default function AlbumPage() {
@@ -44,12 +45,8 @@ export default function AlbumPage() {
             album
             meta={data().year ? String(data().year) : undefined}
             credit={
-              <Show when={data().artistId} fallback={data().artist}>
-                <A
-                  href={`/artist/${encodeURIComponent(data().artistId!)}?name=${encodeURIComponent(data().artist)}`}
-                >
-                  {data().artist}
-                </A>
+              <Show when={data().artist} fallback={data().subtitle}>
+                <A href={artistPath(data().artist, data().artistId || undefined)}>{data().artist}</A>
               </Show>
             }
           />

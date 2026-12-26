@@ -1,3 +1,5 @@
+import { A } from '@solidjs/router';
+import { artistPath, trackPath } from '@/lib/navigation';
 import { createEffect, createResource, createSignal, For, Show } from 'solid-js';
 import { MotionArtwork } from '@/components/MotionArtwork';
 import { appearance } from '@/store/appearance';
@@ -26,7 +28,6 @@ import { LyricsView, LyricStrip } from './LyricsView';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
 import { readTtml } from '@/lib/timedLyrics';
-import { joinArtists } from '@/lib/format';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 export function FullScreenPlayer() {
   const [view, setView] = createSignal<'art' | 'lyrics' | 'queue'>('art');
@@ -267,8 +268,29 @@ export function FullScreenPlayer() {
                         </div>
                         <div class="pc-stage-title">
                           <div>
-                            <h1>{track().title}</h1>
-                            <p>{joinArtists(track().artists)}</p>
+                            <h1>
+                              <A
+                                href={trackPath(track()) || '#'}
+                                onClick={(e) => {
+                                  if (trackPath(track())) close();
+                                  else e.preventDefault();
+                                }}
+                              >
+                                {track().title}
+                              </A>
+                            </h1>
+                            <p>
+                              <For each={track().artists}>
+                                {(name, i) => (
+                                  <>
+                                    <Show when={i() > 0}>, </Show>
+                                    <A href={artistPath(name, track().artistIds?.[i()])} onClick={close}>
+                                      {name}
+                                    </A>
+                                  </>
+                                )}
+                              </For>
+                            </p>
                           </div>
                           <div class="pc-title-actions">
                             <Favorite />

@@ -61,7 +61,7 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
       el.autoScroll = true;
       el.autoSnapAfterScroll = true;
       el.fontFamily =
-        '-apple-system, BlinkMacSystemFont, "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif';
+        '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif';
       el.highlightColor = '#ffffff';
       syncMotion();
       el.addEventListener('line-click', seek);

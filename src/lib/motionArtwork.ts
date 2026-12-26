@@ -3,7 +3,13 @@
 export function appleArtworkUrl(raw: string): boolean {
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && !u.username && !u.password && u.hostname.endsWith('.mzstatic.com');
+    return (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      (u.hostname.endsWith('.mzstatic.com') ||
+        (u.hostname === 'mvod.itunes.apple.com' && u.pathname.startsWith('/itunes-assets/HLSMusic')))
+    );
   } catch {
     return false;
   }

@@ -123,3 +123,27 @@ html[data-still] .vy-mesh-texture {
     animation: none !important;
   }
 }
+
+/* Low-frequency field is interpolated once, then softly optically diffused.
+   No random grain, overlay noise, pixelated sampling or per-frame canvas. */
+.vy-mesh-texture {
+  filter: blur(28px);
+  inset: -8%;
+}
+.vy-scene-ambient[data-scope='stage'] .vy-mesh-texture {
+  filter: blur(32px);
+}
+.vy-scene-ambient[data-scope='library']:not([data-artist='true']) .vy-mesh-shade {
+  background: linear-gradient(145deg, #08090b48, #08090b6b 53%, #08090ba9);
+}
+
+/* Cross-origin images can display even when canvas sampling is denied.
+   Diffuse the existing cover instead of returning a permanently grey field. */
+.pc-mesh-fallback-art {
+  position: absolute;
+  inset: -16%;
+  width: 132%;
+  height: 132%;
+  object-fit: cover;
+  filter: blur(85px) saturate(120%);
+}

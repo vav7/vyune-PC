@@ -39,6 +39,7 @@ export default function SearchPage() {
     nav = useNavigate();
   const readQuery = () => (typeof params.q === 'string' ? params.q : '');
   const [query, setQuery] = createSignal(readQuery());
+  const [submittedQuery, setSubmittedQuery] = createSignal(readQuery());
   const [results, setResults] = createSignal<SearchResults | null>(null),
     [suggestions, setSuggestions] = createSignal<RichSuggestions | null>(null);
   const [loading, setLoading] = createSignal(false),
@@ -49,7 +50,6 @@ export default function SearchPage() {
   const filter = () => filters.find((f) => f.toLowerCase() === params.filter) || 'All';
   let rev = 0,
     sugTimer: number | undefined,
-    searchTimer: number | undefined,
     blurTimer: number | undefined,
     box!: HTMLDivElement;
   let internalChange = false;
@@ -66,7 +66,6 @@ export default function SearchPage() {
   const matches = (r: number, q: string) => r === rev && clean() === q;
   function clearTimers() {
     clearTimeout(sugTimer);
-    clearTimeout(searchTimer);
     clearTimeout(blurTimer);
   }
   async function runSearch(q: string, r: number) {
@@ -103,7 +102,6 @@ export default function SearchPage() {
       if (matches(r, q)) {
         put(sugCache, key, data);
         setSuggestions(data);
-        data.tracks.slice(0, 3).forEach(playerStore.prefetchTrack);
         setSelected(-1);
       }
     } catch {}
@@ -118,7 +116,8 @@ export default function SearchPage() {
     setShowAll(false);
     setError(false);
     const q = val.trim();
-    setLoading(!!q);
+    setLoading(submitted && !!q);
+    setSubmittedQuery(submitted ? q : '');
     setOpen(!submitted && !!q);
     if (!q) {
       setLoading(false);
@@ -136,10 +135,10 @@ export default function SearchPage() {
       void runSearch(q, r);
     };
     if (submitted) execute();
-    else searchTimer = window.setTimeout(execute, 280);
   }
   // Back/forward and repeat route visits restore selected query and filter.
   onMount(() => {
+    box?.closest('main')?.scrollTo({ top: 0 });
     const value = readQuery();
     if (value) update(value, true);
   });
@@ -147,7 +146,7 @@ export default function SearchPage() {
     on(
       readQuery,
       (value) => {
-        if (!internalChange && value !== query()) update(value, true);
+        if (!internalChange && value !== submittedQuery()) update(value, true);
       },
       { defer: true },
     ),
@@ -230,6 +229,7 @@ export default function SearchPage() {
             onInput={(e) => update(e.currentTarget.value)}
             onKeyDown={keys}
             onFocus={() => {
+              box?.closest('main')?.scrollTo({ top: 0 });
               if (clean()) {
                 setOpen(true);
                 void runSuggestions(clean(), rev);
@@ -289,7 +289,7 @@ export default function SearchPage() {
           </div>
         </Show>
       </div>
-      <Show when={clean()} fallback={<BrowsePage embedded />}>
+      <Show when={submittedQuery()} fallback={<BrowsePage embedded />}>
         <div class="pc-search-filters">
           <For each={filters}>
             {(f) => (

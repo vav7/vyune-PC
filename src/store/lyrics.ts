@@ -34,6 +34,9 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     validatedLyricsOrigin(localStorage.getItem('vy-lyrics-origin') || '') || '',
   );
   const [lyricsSource, setLyricsSourceSignal] = createSignal('');
+  const [lyricsServiceStatus, setLyricsServiceStatus] = createSignal<
+    'native' | 'checking' | 'connected' | 'unavailable'
+  >(lyricsOrigin() ? 'checking' : 'native');
   const [serverProviders, setServerProviders] = createSignal<ProviderChoice[]>([]);
   const lyricProviders = () =>
     WEB_PROVIDERS.map(([id, label]) => {
@@ -51,6 +54,7 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     setLyricsOriginSignal(valid);
     localStorage.setItem('vy-lyrics-origin', valid);
     setServerProviders([]);
+    setLyricsServiceStatus(valid ? 'checking' : 'native');
     setLyricsSourceSignal('');
     const t = current();
     if (t) void loadLyricsFor(t);
@@ -89,17 +93,21 @@ export function createLyricsStore(current: Accessor<Track | null>) {
       );
     }
     if (origin) {
+      setLyricsServiceStatus('checking');
       tasks.push(
         api
           .getWebLyrics(origin, track, source || undefined)
           .then((raw) => {
             if (!currentRequest()) return;
+            setLyricsServiceStatus('connected');
             const data = normalizeWebLyrics(raw, track);
             if (data.providers.length) setServerProviders(data.providers);
             if (source && data.payload?.providerId !== source) return;
             accept(data.payload);
           })
-          .catch(() => {}),
+          .catch(() => {
+            if (currentRequest()) setLyricsServiceStatus('unavailable');
+          }),
       );
     }
     await Promise.allSettled(tasks);
@@ -118,6 +126,7 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     controls: {
       lyrics,
       lyricsOrigin,
+      lyricsServiceStatus,
       setLyricsOrigin,
       lyricsSource,
       chooseLyricsSource,

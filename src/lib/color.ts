@@ -4,17 +4,19 @@ export interface ArtworkField {
   palette: string[];
   mesh: string[];
   texture: string;
+  fallback?: boolean;
 }
 export const neutralPalette = ['oklch(.66 0 0)', 'oklch(.42 0 0)', 'oklch(.30 0 0)', 'oklch(.17 0 0)'];
 const cache = new Map<string, ArtworkField>();
 const pending = new Map<string, Promise<ArtworkField>>();
 function texture(mesh: string[]) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
+  const size = 256;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
-  const image = ctx.createImageData(128, 128);
-  image.data.set(meshPixels(mesh, 128));
+  const image = ctx.createImageData(size, size);
+  image.data.set(meshPixels(mesh, size));
   ctx.putImageData(image, 0, 0);
   return canvas.toDataURL('image/png');
 }
@@ -30,7 +32,7 @@ function neutral(): ArtworkField {
     'oklch(.31 0 0)',
     'oklch(.18 0 0)',
   ];
-  return { palette: neutralPalette, mesh, texture: texture(mesh) };
+  return { palette: neutralPalette, mesh, texture: texture(mesh), fallback: true };
 }
 async function measure(url: string): Promise<ArtworkField> {
   const img = new Image();
@@ -77,7 +79,7 @@ export function artworkField(url: string): Promise<ArtworkField> {
   const task = measure(url)
     .then((field) => {
       cache.set(url, field);
-      while (cache.size > 80) cache.delete(cache.keys().next().value!);
+      while (cache.size > 24) cache.delete(cache.keys().next().value!);
       return field;
     })
     .finally(() => pending.delete(url));

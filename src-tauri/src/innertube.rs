@@ -6,9 +6,7 @@ use reqwest::Client;
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
-use crate::models::{
-    AlbumDetail, ArtistDetail, MediaCard, PlaylistDetail, RichSuggestions, Track,
-};
+use crate::models::{AlbumDetail, ArtistDetail, MediaCard, PlaylistDetail, RichSuggestions, Track};
 
 const YTM_BASE: &str = "https://music.youtube.com/youtubei/v1";
 const YT_PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
@@ -68,7 +66,10 @@ pub async fn get_visitor_data(client: &Client) -> Option<String> {
         .and_then(|c| c.get(1))
         .map(|m| m.as_str().to_string())
     else {
-        eprintln!("[innertube] visitorData regex miss (html len={})", html.len());
+        eprintln!(
+            "[innertube] visitorData regex miss (html len={})",
+            html.len()
+        );
         return None;
     };
 
@@ -194,7 +195,7 @@ pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<Res
 pub const FILTER_SONGS: &str = "EgWKAQIIAWoMEAMQBBAJEAoQBRAA";
 pub const FILTER_ARTISTS: &str = "EgWKAQIgAWoMEAMQBBAJEAoQBRAA";
 pub const FILTER_ALBUMS: &str = "EgWKAQIYAWoMEAMQBBAJEAoQBRAA";
-pub const FILTER_PLAYLISTS: &str = "EgeKAQQoAEABagwQAxAEEAkQChAFEAA%3D";
+pub const FILTER_PLAYLISTS: &str = "Eg-KAQwIABAAGAAgACgBMABqChAEEAMQCRAFEAo%3D";
 
 fn ytm_context() -> Value {
     json!({
@@ -239,7 +240,13 @@ fn runs_text(v: &Value) -> String {
 
 fn hi_res_art(url: &str, px: u32) -> String {
     if url.contains("googleusercontent.com") || url.contains("ggpht.com") {
-        let base = url.split('=').next().unwrap_or(url).split('?').next().unwrap_or(url);
+        let base = url
+            .split('=')
+            .next()
+            .unwrap_or(url)
+            .split('?')
+            .next()
+            .unwrap_or(url);
         return format!("{base}=w{px}-h{px}-l90-rj");
     }
     url.to_string()
@@ -248,7 +255,10 @@ fn hi_res_art(url: &str, px: u32) -> String {
 fn pick_thumb(node: &Value, px: u32) -> Option<String> {
     let list = node["thumbnail"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"]
         .as_array()
-        .or_else(|| node["thumbnailRenderer"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"].as_array())
+        .or_else(|| {
+            node["thumbnailRenderer"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"]
+                .as_array()
+        })
         .or_else(|| node["thumbnail"]["thumbnails"].as_array())?;
     let best = list
         .iter()
@@ -258,8 +268,7 @@ fn pick_thumb(node: &Value, px: u32) -> Option<String> {
 }
 
 fn pick_banner(node: &Value) -> Option<String> {
-    let list = node["thumbnail"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"]
-        .as_array()?;
+    let list = node["thumbnail"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"].as_array()?;
     let best = list
         .iter()
         .max_by_key(|t| t["width"].as_u64().unwrap_or(0) * t["height"].as_u64().unwrap_or(0))?;
@@ -267,7 +276,13 @@ fn pick_banner(node: &Value) -> Option<String> {
     let w = best["width"].as_u64().unwrap_or(0);
     let h = best["height"].as_u64().unwrap_or(0);
     if raw.contains("googleusercontent.com") || raw.contains("ggpht.com") {
-        let base = raw.split('=').next().unwrap_or(raw).split('?').next().unwrap_or(raw);
+        let base = raw
+            .split('=')
+            .next()
+            .unwrap_or(raw)
+            .split('?')
+            .next()
+            .unwrap_or(raw);
         if w > 0 && h > 0 && (w as f64 / h as f64) >= 1.3 {
             let target_h = (1920.0 / (w as f64 / h as f64)).round() as u32;
             return Some(format!("{base}=w1920-h{target_h}-l90-rj"));
@@ -292,13 +307,7 @@ fn parse_duration_text(s: &str) -> u64 {
 
 fn is_separator(s: &str) -> bool {
     let t = s.trim();
-    t.is_empty()
-        || t == "•"
-        || t == "·"
-        || t == ","
-        || t == "&"
-        || t == "feat."
-        || t == "ft."
+    t.is_empty() || t == "•" || t == "·" || t == "," || t == "&" || t == "feat." || t == "ft."
 }
 
 fn is_meta_word(s: &str) -> bool {
@@ -324,7 +333,12 @@ fn is_explicit_item(item: &Value) -> bool {
     false
 }
 
-fn parse_track_item(item: &Value, fallback_album: Option<&str>, fallback_album_id: Option<&str>, fallback_thumb: Option<&str>) -> Option<Track> {
+fn parse_track_item(
+    item: &Value,
+    fallback_album: Option<&str>,
+    fallback_album_id: Option<&str>,
+    fallback_thumb: Option<&str>,
+) -> Option<Track> {
     let cols = item["flexColumns"].as_array()?;
     let title_runs = &cols.first()?["musicResponsiveListItemFlexColumnRenderer"]["text"];
     let title = runs_text(title_runs);
@@ -335,12 +349,15 @@ fn parse_track_item(item: &Value, fallback_album: Option<&str>, fallback_album_i
     let video_id = item["playlistItemData"]["videoId"]
         .as_str()
         .or_else(|| {
-            title_runs["runs"]
-                .as_array()?
-                .first()?["navigationEndpoint"]["watchEndpoint"]["videoId"]
+            title_runs["runs"].as_array()?.first()?["navigationEndpoint"]["watchEndpoint"]
+                ["videoId"]
                 .as_str()
         })
-        .or_else(|| item["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]["musicPlayButtonRenderer"]["playNavigationEndpoint"]["watchEndpoint"]["videoId"].as_str())?
+        .or_else(|| {
+            item["overlay"]["musicItemThumbnailOverlayRenderer"]["content"]
+                ["musicPlayButtonRenderer"]["playNavigationEndpoint"]["watchEndpoint"]["videoId"]
+                .as_str()
+        })?
         .to_string();
 
     let mut artists = Vec::new();
@@ -350,7 +367,9 @@ fn parse_track_item(item: &Value, fallback_album: Option<&str>, fallback_album_i
     let mut duration: u64 = 0;
 
     for col in cols.iter().skip(1) {
-        if let Some(runs) = col["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"].as_array() {
+        if let Some(runs) =
+            col["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"].as_array()
+        {
             for r in runs {
                 let text = r["text"].as_str().unwrap_or("").trim();
                 if is_separator(text) {
@@ -416,8 +435,22 @@ fn parse_track_item(item: &Value, fallback_album: Option<&str>, fallback_album_i
 }
 
 fn parse_card_from_list_item(item: &Value, kind: &str) -> Option<MediaCard> {
-    let bid = item["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str()?;
     let cols = item["flexColumns"].as_array()?;
+    let bid = item["navigationEndpoint"]["browseEndpoint"]["browseId"]
+        .as_str()
+        .or_else(|| {
+            cols.first()?["musicResponsiveListItemFlexColumnRenderer"]["text"]["runs"]
+                .as_array()?
+                .first()?["navigationEndpoint"]["browseEndpoint"]["browseId"]
+                .as_str()
+        })?;
+    if (kind == "playlist"
+        && !(bid.starts_with("VL") || bid.starts_with("PL") || bid.starts_with("RD")))
+        || (kind == "artist" && !bid.starts_with("UC"))
+        || (kind == "album" && !(bid.starts_with("MPREb_") || bid.starts_with("OLAK5uy_")))
+    {
+        return None;
+    }
     let title = runs_text(&cols.first()?["musicResponsiveListItemFlexColumnRenderer"]["text"]);
     if title.is_empty() {
         return None;
@@ -446,9 +479,8 @@ fn parse_card_from_two_row(item: &Value, fallback_kind: &str) -> Option<MediaCar
     let bid = item["navigationEndpoint"]["browseEndpoint"]["browseId"]
         .as_str()
         .or_else(|| {
-            title_runs["runs"]
-                .as_array()?
-                .first()?["navigationEndpoint"]["browseEndpoint"]["browseId"]
+            title_runs["runs"].as_array()?.first()?["navigationEndpoint"]["browseEndpoint"]
+                ["browseId"]
                 .as_str()
         })?;
     let kind = if bid.starts_with("UC") {
@@ -472,16 +504,39 @@ fn parse_card_from_two_row(item: &Value, fallback_kind: &str) -> Option<MediaCar
     })
 }
 
-fn first_search_shelf(val: &Value) -> Option<&Vec<Value>> {
-    let secs = val["contents"]["tabbedSearchResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"].as_array()?;
-    for sec in secs {
-        if let Some(arr) = sec["musicShelfRenderer"]["contents"].as_array() {
-            return Some(arr);
-        }
+fn search_results<'a>(node: &'a Value, out: &mut Vec<&'a Value>, depth: usize) {
+    if depth > 24 || out.len() >= 160 {
+        return;
     }
-    None
+    if node.get("musicResponsiveListItemRenderer").is_some()
+        || node.get("musicTwoRowItemRenderer").is_some()
+    {
+        out.push(node);
+        return;
+    }
+    match node {
+        Value::Array(items) => {
+            for item in items {
+                search_results(item, out, depth + 1);
+            }
+        }
+        Value::Object(items) => {
+            for (_, item) in items {
+                search_results(item, out, depth + 1);
+            }
+        }
+        _ => {}
+    }
 }
-
+fn search_items(val: &Value) -> Option<Vec<&Value>> {
+    let mut out = Vec::new();
+    search_results(&val["contents"], &mut out, 0);
+    if out.is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
 /// Fast direct YouTube Music InnerTube rich search suggestions:
 /// returns BOTH text autocomplete queries AND instant playable songs/artists/albums in ONE call!
 pub async fn search_rich_suggestions(client: &Client, query: &str) -> RichSuggestions {
@@ -526,7 +581,9 @@ pub async fn search_rich_suggestions(client: &Client, query: &str) -> RichSugges
                             if let Some(t) = parse_track_item(mr, None, None, None) {
                                 tracks.push(t);
                             }
-                        } else if let Some(bid) = mr["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str() {
+                        } else if let Some(bid) =
+                            mr["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str()
+                        {
                             let kind = if bid.starts_with("UC") {
                                 "artist"
                             } else if bid.starts_with("MPREb_") || bid.starts_with("OLAK5uy_") {
@@ -564,7 +621,9 @@ pub async fn get_radio_tracks(client: &Client, video_id: &str, limit: usize) -> 
     };
 
     let mut out = Vec::new();
-    let contents = &val["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["musicQueueRenderer"]["content"]["playlistPanelRenderer"]["contents"];
+    let contents = &val["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]
+        ["watchNextTabbedResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
+        ["musicQueueRenderer"]["content"]["playlistPanelRenderer"]["contents"];
     if let Some(arr) = contents.as_array() {
         for item in arr {
             let p = &item["playlistPanelVideoRenderer"];
@@ -593,7 +652,9 @@ pub async fn get_radio_tracks(client: &Client, video_id: &str, limit: usize) -> 
                     if is_separator(txt) || is_meta_word(txt) {
                         continue;
                     }
-                    if let Some(bid) = r["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str() {
+                    if let Some(bid) =
+                        r["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str()
+                    {
                         if bid.starts_with("UC") {
                             artists.push(txt.to_string());
                             artist_ids.push(bid.to_string());
@@ -653,7 +714,7 @@ pub async fn search_songs(client: &Client, query: &str, limit: usize) -> Vec<Tra
     let Some(val) = post_ytm(client, "search", body, 7).await else {
         return vec![];
     };
-    let Some(items) = first_search_shelf(&val) else {
+    let Some(items) = search_items(&val) else {
         return vec![];
     };
     items
@@ -672,12 +733,16 @@ pub async fn search_artists(client: &Client, query: &str, limit: usize) -> Vec<M
     let Some(val) = post_ytm(client, "search", body, 7).await else {
         return vec![];
     };
-    let Some(items) = first_search_shelf(&val) else {
+    let Some(items) = search_items(&val) else {
         return vec![];
     };
     items
         .iter()
-        .filter_map(|it| parse_card_from_list_item(&it["musicResponsiveListItemRenderer"], "artist"))
+        .filter_map(|it| {
+            parse_card_from_list_item(&it["musicResponsiveListItemRenderer"], "artist")
+                .or_else(|| parse_card_from_two_row(&it["musicTwoRowItemRenderer"], "artist"))
+        })
+        .filter(|card| card.kind == "artist")
         .take(limit)
         .collect()
 }
@@ -691,31 +756,57 @@ pub async fn search_albums(client: &Client, query: &str, limit: usize) -> Vec<Me
     let Some(val) = post_ytm(client, "search", body, 7).await else {
         return vec![];
     };
-    let Some(items) = first_search_shelf(&val) else {
+    let Some(items) = search_items(&val) else {
         return vec![];
     };
     items
         .iter()
-        .filter_map(|it| parse_card_from_list_item(&it["musicResponsiveListItemRenderer"], "album"))
+        .filter_map(|it| {
+            parse_card_from_list_item(&it["musicResponsiveListItemRenderer"], "album")
+                .or_else(|| parse_card_from_two_row(&it["musicTwoRowItemRenderer"], "album"))
+        })
+        .filter(|card| card.kind == "album")
         .take(limit)
         .collect()
 }
 
 pub async fn search_playlists(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
+    search_playlist_cards(client, query, limit, FILTER_PLAYLISTS).await
+}
+pub async fn search_featured_playlists(
+    client: &Client,
+    query: &str,
+    limit: usize,
+) -> Vec<MediaCard> {
+    search_playlist_cards(client, query, limit, "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU%3D").await
+}
+async fn search_playlist_cards(
+    client: &Client,
+    query: &str,
+    limit: usize,
+    filter: &str,
+) -> Vec<MediaCard> {
     let body = json!({
         "context": ytm_context(),
         "query": query.trim(),
-        "params": FILTER_PLAYLISTS
+        "params": filter
     });
     let Some(val) = post_ytm(client, "search", body, 7).await else {
         return vec![];
     };
-    let Some(items) = first_search_shelf(&val) else {
+    let Some(items) = search_items(&val) else {
         return vec![];
     };
     items
         .iter()
-        .filter_map(|it| parse_card_from_list_item(&it["musicResponsiveListItemRenderer"], "playlist"))
+        .filter_map(|it| {
+            parse_card_from_list_item(&it["musicResponsiveListItemRenderer"], "playlist")
+                .or_else(|| parse_card_from_two_row(&it["musicTwoRowItemRenderer"], "playlist"))
+        })
+        .filter(|c| {
+            c.kind == "playlist"
+                && (c.id.starts_with("VL") || c.id.starts_with("PL") || c.id.starts_with("RD"))
+        })
         .take(limit)
         .collect()
 }
@@ -727,7 +818,17 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
         "browseId": browse_id
     });
     let val = post_ytm(client, "browse", body, 9).await?;
-    let hdr = &val["header"]["musicImmersiveHeaderRenderer"];
+    let mut hdr = &val["header"]["musicImmersiveHeaderRenderer"];
+    if hdr.is_null() {
+        hdr = &val["header"]["musicVisualHeaderRenderer"];
+    }
+    if hdr.is_null() {
+        hdr = &val["header"]["musicHeaderRenderer"];
+    }
+    if hdr.is_null() {
+        hdr = &val["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]
+            ["content"]["sectionListRenderer"]["contents"][0]["musicResponsiveHeaderRenderer"];
+    }
     let name = runs_text(&hdr["title"]);
     if name.is_empty() {
         return None;
@@ -736,18 +837,32 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
     let followers = runs_text(&hdr["monthlyListenerCount"])
         .is_empty()
         .then(|| {
-            let subs = runs_text(&hdr["subscriptionButton"]["subscribeButtonRenderer"]["subscriberCountText"]);
-            if subs.is_empty() { None } else { Some(format!("{subs} subscribers")) }
+            let subs = runs_text(
+                &hdr["subscriptionButton"]["subscribeButtonRenderer"]["subscriberCountText"],
+            );
+            if subs.is_empty() {
+                None
+            } else {
+                Some(format!("{subs} subscribers"))
+            }
         })
         .flatten()
         .or_else(|| {
             let ml = runs_text(&hdr["monthlyListenerCount"]);
-            if ml.is_empty() { None } else { Some(ml) }
+            if ml.is_empty() {
+                None
+            } else {
+                Some(ml)
+            }
         });
 
-    let description = {
+    let mut description = {
         let d = runs_text(&hdr["description"]);
-        if d.is_empty() { None } else { Some(d) }
+        if d.is_empty() {
+            None
+        } else {
+            Some(d)
+        }
     };
 
     let banner = pick_banner(hdr);
@@ -758,12 +873,36 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
     let mut singles = Vec::new();
     let mut related_artists = Vec::new();
 
-    if let Some(sections) = val["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"].as_array() {
+    if let Some(sections) = val["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]
+        ["tabRenderer"]["content"]["sectionListRenderer"]["contents"]
+        .as_array()
+        .or_else(|| {
+            val["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]
+                ["sectionListRenderer"]["contents"]
+                .as_array()
+        })
+    {
         for sec in sections {
+            if let Some(bio) = sec.get("musicDescriptionShelfRenderer") {
+                let d = runs_text(&bio["description"]);
+                if !d.is_empty()
+                    && description
+                        .as_ref()
+                        .map(|old| old.len() < d.len())
+                        .unwrap_or(true)
+                {
+                    description = Some(d);
+                }
+            }
             if let Some(ms) = sec.get("musicShelfRenderer") {
                 if let Some(items) = ms["contents"].as_array() {
                     for it in items {
-                        if let Some(mut t) = parse_track_item(&it["musicResponsiveListItemRenderer"], None, None, None) {
+                        if let Some(mut t) = parse_track_item(
+                            &it["musicResponsiveListItemRenderer"],
+                            None,
+                            None,
+                            None,
+                        ) {
                             if t.artists.is_empty() {
                                 t.artists.push(name.clone());
                                 t.artist_ids.push(browse_id.to_string());
@@ -774,9 +913,13 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
                 }
                 // Check if "Show all" top songs playlist exists for >5 tracks
                 if top_tracks.len() <= 5 {
-                    if let Some(all_id) = ms["bottomEndpoint"]["browseEndpoint"]["browseId"].as_str() {
+                    if let Some(all_id) =
+                        ms["bottomEndpoint"]["browseEndpoint"]["browseId"].as_str()
+                    {
                         let params = ms["bottomEndpoint"]["browseEndpoint"]["params"].as_str();
-                        if let Some(more) = fetch_playlist_tracks_internal(client, all_id, params, 15).await {
+                        if let Some(more) =
+                            fetch_playlist_tracks_internal(client, all_id, params, 15).await
+                        {
                             if more.len() > top_tracks.len() {
                                 top_tracks = more
                                     .into_iter()
@@ -794,7 +937,9 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
                 }
             }
             if let Some(mcs) = sec.get("musicCarouselShelfRenderer") {
-                let heading = runs_text(&mcs["header"]["musicCarouselShelfBasicHeaderRenderer"]["title"]).to_lowercase();
+                let heading =
+                    runs_text(&mcs["header"]["musicCarouselShelfBasicHeaderRenderer"]["title"])
+                        .to_lowercase();
                 if let Some(items) = mcs["contents"].as_array() {
                     for it in items {
                         let two_row = &it["musicTwoRowItemRenderer"];
@@ -806,7 +951,9 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
                             if let Some(c) = parse_card_from_two_row(two_row, "album") {
                                 singles.push(c);
                             }
-                        } else if heading.contains("fans might also like") || heading.contains("related") {
+                        } else if heading.contains("fans might also like")
+                            || heading.contains("related")
+                        {
                             if let Some(c) = parse_card_from_two_row(two_row, "artist") {
                                 related_artists.push(c);
                             }
@@ -842,7 +989,8 @@ pub async fn get_album_detail(client: &Client, browse_id: &str) -> Option<AlbumD
     let val = post_ytm(client, "browse", body, 9).await?;
 
     let two_col = &val["contents"]["twoColumnBrowseResultsRenderer"];
-    let rh = &two_col["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0]["musicResponsiveHeaderRenderer"];
+    let rh = &two_col["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0]
+        ["musicResponsiveHeaderRenderer"];
     let title = runs_text(&rh["title"]);
     if title.is_empty() {
         return None;
@@ -850,12 +998,12 @@ pub async fn get_album_detail(client: &Client, browse_id: &str) -> Option<AlbumD
     let subtitle = runs_text(&rh["subtitle"]);
     let strapline = &rh["straplineTextOne"];
     let artist = runs_text(strapline);
-    let artist_id = strapline["runs"]
-        .as_array()
-        .and_then(|arr| arr.iter().find_map(|r| {
+    let artist_id = strapline["runs"].as_array().and_then(|arr| {
+        arr.iter().find_map(|r| {
             let bid = r["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str()?;
             bid.starts_with("UC").then(|| bid.to_string())
-        }));
+        })
+    });
     let thumb = pick_thumb(rh, 1080);
 
     let year = subtitle
@@ -919,7 +1067,8 @@ async fn fetch_playlist_tracks_internal(
     let val = post_ytm(client, "browse", body, 9).await?;
 
     let mut tracks = Vec::new();
-    let secondary = &val["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]["sectionListRenderer"]["contents"];
+    let secondary = &val["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]
+        ["sectionListRenderer"]["contents"];
     if let Some(secs) = secondary.as_array() {
         for sec in secs {
             if let Some(items) = sec["musicPlaylistShelfRenderer"]["contents"]
@@ -927,7 +1076,9 @@ async fn fetch_playlist_tracks_internal(
                 .or_else(|| sec["musicShelfRenderer"]["contents"].as_array())
             {
                 for it in items {
-                    if let Some(t) = parse_track_item(&it["musicResponsiveListItemRenderer"], None, None, None) {
+                    if let Some(t) =
+                        parse_track_item(&it["musicResponsiveListItemRenderer"], None, None, None)
+                    {
                         tracks.push(t);
                         if tracks.len() >= limit {
                             return Some(tracks);
@@ -940,7 +1091,11 @@ async fn fetch_playlist_tracks_internal(
     if tracks.is_empty() {
         collect_fallback_tracks(&val, &mut tracks, limit);
     }
-    if tracks.is_empty() { None } else { Some(tracks) }
+    if tracks.is_empty() {
+        None
+    } else {
+        Some(tracks)
+    }
 }
 
 fn collect_fallback_tracks(node: &Value, out: &mut Vec<Track>, limit: usize) {
@@ -975,6 +1130,43 @@ fn collect_fallback_tracks(node: &Value, out: &mut Vec<Track>, limit: usize) {
 }
 
 /// Full YouTube Music Playlist page (`VL...` / `PL...` / `RDCLAK...`).
+// Read only the playlist shelf. Empty playlists may contain recommendations.
+fn playlist_tracks(page: &Value) -> Vec<Track> {
+    let content = &page["contents"];
+    let sections = [
+        &content["twoColumnBrowseResultsRenderer"]["secondaryContents"]["sectionListRenderer"]
+            ["contents"],
+        &content["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
+            ["sectionListRenderer"]["contents"],
+        &content["sectionListRenderer"]["contents"],
+    ];
+    for renderer in ["musicPlaylistShelfRenderer", "musicShelfRenderer"] {
+        for group in sections {
+            for section in group.as_array().into_iter().flatten() {
+                let shelf = &section[renderer];
+                if renderer == "musicShelfRenderer" && !runs_text(&shelf["title"]).is_empty() {
+                    continue;
+                }
+                if let Some(items) = shelf["contents"].as_array() {
+                    return items
+                        .iter()
+                        .filter_map(|item| {
+                            parse_track_item(
+                                &item["musicResponsiveListItemRenderer"],
+                                None,
+                                None,
+                                None,
+                            )
+                        })
+                        .take(80)
+                        .collect();
+                }
+            }
+        }
+    }
+    Vec::new()
+}
+
 pub async fn get_playlist_detail(client: &Client, playlist_id: &str) -> Option<PlaylistDetail> {
     let browse_id = if playlist_id.starts_with("VL") {
         playlist_id.to_string()
@@ -987,45 +1179,42 @@ pub async fn get_playlist_detail(client: &Client, playlist_id: &str) -> Option<P
     });
     let val = post_ytm(client, "browse", body, 9).await?;
 
-    let rh = &val["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0]["musicResponsiveHeaderRenderer"];
+    let mut rh = &val["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]
+        ["content"]["sectionListRenderer"]["contents"][0]["musicResponsiveHeaderRenderer"];
+    if rh.is_null() {
+        rh = &val["header"]["musicDetailHeaderRenderer"];
+    }
+    if rh.is_null() {
+        rh = &val["header"]["musicEditablePlaylistDetailHeaderRenderer"]["header"]
+            ["musicDetailHeaderRenderer"];
+    }
     let title = {
         let t = runs_text(&rh["title"]);
         if t.is_empty() {
-            let alt = runs_text(&val["header"]["musicEditablePlaylistDetailHeaderRenderer"]["header"]["musicDetailHeaderRenderer"]["title"]);
-            if alt.is_empty() { "Playlist".to_string() } else { alt }
+            let alt = runs_text(
+                &val["header"]["musicEditablePlaylistDetailHeaderRenderer"]["header"]
+                    ["musicDetailHeaderRenderer"]["title"],
+            );
+            if alt.is_empty() {
+                "Playlist".to_string()
+            } else {
+                alt
+            }
         } else {
             t
         }
     };
     let subtitle = {
         let s = runs_text(&rh["subtitle"]);
-        if s.is_empty() { runs_text(&rh["straplineTextOne"]) } else { s }
+        if s.is_empty() {
+            runs_text(&rh["straplineTextOne"])
+        } else {
+            s
+        }
     };
     let thumb = pick_thumb(rh, 1080);
 
-    let mut tracks = Vec::new();
-    let secondary = &val["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]["sectionListRenderer"]["contents"];
-    if let Some(secs) = secondary.as_array() {
-        for sec in secs {
-            if let Some(items) = sec["musicPlaylistShelfRenderer"]["contents"]
-                .as_array()
-                .or_else(|| sec["musicShelfRenderer"]["contents"].as_array())
-            {
-                for it in items {
-                    if let Some(t) = parse_track_item(&it["musicResponsiveListItemRenderer"], None, None, None) {
-                        tracks.push(t);
-                        if tracks.len() >= 80 {
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if tracks.is_empty() {
-        collect_fallback_tracks(&val, &mut tracks, 80);
-    }
-
+    let tracks = playlist_tracks(&val);
     let final_thumb = thumb.or_else(|| tracks.first().and_then(|t| t.thumb.clone()));
     Some(PlaylistDetail {
         id: playlist_id.to_string(),
@@ -1112,5 +1301,35 @@ fn collect_release_cards(
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod catalogue_parity_tests {
+    use super::*;
+    #[test]
+    fn playlist_card_uses_title_run_endpoint() {
+        let item = json!({"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Demo playlist","navigationEndpoint":{"browseEndpoint":{"browseId":"VL-demo"}}}]}}}]});
+        let card = parse_card_from_list_item(&item, "playlist").unwrap();
+        assert_eq!(card.id, "VL-demo");
+        assert_eq!(card.title, "Demo playlist");
+    }
+    #[test]
+    fn search_finds_cards_outside_first_shelf() {
+        let val = json!({"contents":{"sections":[{"musicShelfRenderer":{"contents":[]}},{"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"flexColumns":[]}}]}}]}});
+        assert_eq!(search_items(&val).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn empty_playlist_does_not_import_recommendations() {
+        let song = json!({"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"fixture"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Demo"}]}}}]}});
+        let mut page = json!({"contents":{"sectionListRenderer":{"contents":[
+            {"musicPlaylistShelfRenderer":{"contents":[]}},
+            {"musicShelfRenderer":{"contents":[song.clone()]}}
+        ]}}});
+        assert!(playlist_tracks(&page).is_empty());
+        page["contents"]["sectionListRenderer"]["contents"][0]["musicPlaylistShelfRenderer"]
+            ["contents"] = json!([song]);
+        assert_eq!(playlist_tracks(&page).len(), 1);
     }
 }

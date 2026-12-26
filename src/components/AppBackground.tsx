@@ -11,6 +11,7 @@ export function AppBackground() {
     () => artistScene() || releaseScene() || playerStore.current()?.thumb || appearance.fallbackArt(),
   );
   const field = useArtworkField(src);
+  const rawFallback = createMemo(() => (field()?.fallback ? src() : null));
   const [layers, setLayers] = createSignal<string[]>([]);
   const [visible, setVisible] = createSignal(!document.hidden);
   const [systemStill, setSystemStill] = createSignal(
@@ -67,6 +68,11 @@ export function AppBackground() {
           </div>
         )}
       </For>
+      <Show when={!artistScene() ? rawFallback() : null}>
+        {(source) => (
+          <img class="pc-mesh-fallback-art" src={source()!} alt="" referrerPolicy="no-referrer" />
+        )}
+      </Show>
       <Show when={artistScene()}>
         {(source) => <img class="pc-artist-plane" src={source()} alt="" referrerPolicy="no-referrer" />}
       </Show>

@@ -20,7 +20,11 @@ bun run tauri build --no-bundle
 
 The Windows release executable is `src-tauri/target/release/vyune-desktop.exe`. The build uses Bun for the frontend hook and Cargo for the desktop application.
 
-## Artist and release pages
+To create the Windows installer, run `npm run tauri build -- --bundles nsis`. The installer appears in `src-tauri/target/release/bundle/nsis`.
+
+## Search, artist and release pages
+
+Typing shows suggestions. Press Enter for full results. Back restores the submitted query and filter. On track rows, select the title to open the release when available or the artist credit to open the artist page.
 
 Artist pages show the first six songs while additional albums and singles load. Choose **See all** to expand Top Songs. A partial catalogue notice appears if a request fails or reaches the page or release limit. Albums and playlists share a detail view with Play, Shuffle, and per-track controls.
 
@@ -36,7 +40,7 @@ The on-demand renderer uses [@uimaxbai/am-lyrics 1.11.2](https://github.com/bini
 
 LRCLIB and NetEase work directly. To use the wider provider list, open **Settings → Cache and history → Lyrics sources**, enter the HTTPS origin of your VyuneHD service or a local address such as `http://127.0.0.1:3000`, then select **Save**. The service receives track metadata and recording identifiers for lyrics and matching album artwork. Clear the address and save to disconnect.
 
-Open **Lyrics source** in Artwork mode to choose a provider. The available sources depend on the connected server and its credentials. Automatic selection can replace a line-synced result when better timing arrives. Only genuine timed spans receive word highlighting.
+Open **Lyrics source** in Artwork mode to choose a provider. Check the connection status in Settings after loading a track. The available sources depend on the connected server and its credentials. Automatic selection can replace a line-synced result when better timing arrives. Word highlighting uses timed TTML spans or valid word intervals supplied by the service. Missing or overlapping word intervals fall back to line timing.
 
 ## Verification
 

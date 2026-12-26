@@ -201,3 +201,14 @@
   gap: 12px;
   justify-items: start;
 }
+.pc-media-card[data-kind='artist'] {
+  flex-basis: clamp(100px, 12%, 138px);
+  text-align: center;
+}
+.pc-media-card:not([data-kind='artist']),
+.pc-history-card {
+  flex-basis: clamp(138px, calc((100% - 90px) / 6), 192px);
+}
+.pc-shelf {
+  gap: 18px;
+}

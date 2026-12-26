@@ -2,11 +2,49 @@ import { createEffect, createMemo, createResource, createSignal, onCleanup, For,
 import { useParams, useSearchParams } from '@solidjs/router';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
-import { ReleaseActions } from '@/components/ReleaseDetail';
+import { Play, Shuffle } from '@/components/symbols/SfIcons';
+import { playCollection } from '@/components/ReleaseDetail';
+import { uiStore } from '@/store/ui';
 import { appearance } from '@/store/appearance';
 import { api } from '@/lib/api';
 import { orderedReleases, releaseYear } from '@/lib/discography';
-import type { MediaCard as Release } from '@/lib/types';
+import { artistSocials } from '@/lib/artistSocials';
+import type { Track, MediaCard as Release } from '@/lib/types';
+
+function ArtistActions(props: { tracks: Track[] }) {
+  function showBiography() {
+    const section = document.getElementById('pc-artist-about');
+    if (!section) return uiStore.showToast('No artist biography available');
+    const still = appearance.still() || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ behavior: still ? 'instant' : 'smooth', block: 'start' });
+  }
+  return (
+    <div class="pc-artist-actions">
+      <button
+        class="pc-icon pc-control-glass"
+        aria-label="Shuffle artist songs"
+        disabled={!props.tracks.length}
+        onClick={() => playCollection(props.tracks, true)}
+      >
+        <Shuffle size={22} />
+      </button>
+      <button
+        class="pc-artist-play"
+        aria-label="Play artist songs"
+        disabled={!props.tracks.length}
+        onClick={() => playCollection(props.tracks)}
+      >
+        <Play size={26} fill="currentColor" />
+      </button>
+      <button class="pc-icon pc-control-glass" aria-label="About artist" onClick={showBiography}>
+        <span aria-hidden="true" class="pc-info-glyph">
+          i
+        </span>
+      </button>
+    </div>
+  );
+}
 
 function ReleaseGrid(props: { title: string; items: Release[]; expanded?: boolean }) {
   const [all, setAll] = createSignal(false);
@@ -50,10 +88,13 @@ export default function ArtistPage() {
     (p) => api.getArtist(p.id, p.name || undefined),
   );
   const [motion] = createResource(
-    () => (artist.state === 'ready' ? artist()?.name || false : false),
-    async (name) => {
+    () =>
+      artist.state === 'ready' && artist()?.name
+        ? { name: artist()!.name, song: artist()!.topTracks[0]?.title, id: artist()!.id }
+        : false,
+    async ({ name, song, id }) => {
       try {
-        return { name, ...(await api.getArtistMotion(name)) };
+        return { name, id, ...(await api.getArtistMotion(name, song)) };
       } catch {
         return null;
       }
@@ -82,9 +123,9 @@ export default function ArtistPage() {
   });
   createEffect(() => {
     const art = motion();
-    if (artist.state === 'ready' && art?.name === artist()?.name && art?.motion) {
-      appearance.setArtistMotion({ url: art.motion, poster: art.preview });
+    if (artist.state === 'ready' && art?.id === artist()?.id) {
       if (art.preview) appearance.setArtistArt(art.preview);
+      appearance.setArtistMotion(art.motion ? { url: art.motion, poster: art.preview } : null);
     } else appearance.setArtistMotion(null);
   });
   onCleanup(() => {
@@ -147,7 +188,7 @@ export default function ArtistPage() {
                   <div>
                     <h1>
                       <Show
-                        when={motion()?.name === data().name && motion()?.logo && !logoFailed()}
+                        when={motion()?.id === data().id && motion()?.logo && !logoFailed()}
                         fallback={data().name}
                       >
                         <img
@@ -163,7 +204,7 @@ export default function ArtistPage() {
                       <p>{data().followers}</p>
                     </Show>
                   </div>
-                  <ReleaseActions tracks={data().topTracks} />
+                  <ArtistActions tracks={data().topTracks} />
                 </div>
               </header>
               <div class="pc-catalog pc-artist-body">
@@ -218,9 +259,18 @@ export default function ArtistPage() {
                 </Show>
                 <ReleaseGrid title="Similar Artists" items={data().relatedArtists ?? []} expanded />
                 <Show when={data().description}>
-                  <section class="pc-artist-section pc-artist-about">
+                  <section id="pc-artist-about" tabIndex={-1} class="pc-artist-section pc-artist-about">
                     <h2>About</h2>
                     <p classList={{ 'line-clamp-3': !showFullBio() }}>{data().description}</p>
+                    <div class="pc-social-links">
+                      <For each={artistSocials(data().description || '')}>
+                        {(social) => (
+                          <a href={social.url} target="_blank" rel="noopener noreferrer">
+                            {social.label} ↗
+                          </a>
+                        )}
+                      </For>
+                    </div>
                     <button
                       class="pc-section-link"
                       aria-expanded={showFullBio()}

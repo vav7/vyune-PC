@@ -48,7 +48,7 @@ function Feature(props: { track: Track; tracks: Track[] }) {
   );
 }
 export default function HomePage() {
-  const cached = readSwr<HomeFeed>('home_feed', 30 * 60000, true);
+  const cached = readSwr<HomeFeed>('home_feed_v4', 30 * 60000, true);
   const [feed, setFeed] = createSignal<HomeFeed | null>(cached);
   const [loading, setLoading] = createSignal(!cached);
   const [error, setError] = createSignal(false);
@@ -58,9 +58,12 @@ export default function HomePage() {
     setLoading(!feed());
     try {
       const next = await api.getHomeFeed();
-      setFeed(next);
-      writeSwr('home_feed', next, true);
-      next.globalTracks.slice(0, 3).forEach(playerStore.prefetchTrack);
+      const complete = next.globalTracks.length && next.newReleases.length && next.shelves.length >= 3;
+      if (complete || !feed()) {
+        const available = next.globalTracks.length || next.newReleases.length || next.shelves.length;
+        setFeed(available ? next : null);
+      }
+      if (complete) writeSwr('home_feed_v4', next, true);
     } catch {
       setError(true);
     } finally {
@@ -68,7 +71,6 @@ export default function HomePage() {
     }
   }
   onMount(() => {
-    feed()?.globalTracks.slice(0, 3).forEach(playerStore.prefetchTrack);
     void load();
   });
   createEffect(() =>

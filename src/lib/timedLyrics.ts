@@ -87,7 +87,34 @@ export function lineTtml(lines: readonly LyricLine[], durationSec: number): stri
     .map((l, i) => {
       const end = l.endMs && l.endMs > l.timeMs ? l.endMs : sorted[i + 1]?.timeMs || durationSec * 1000;
       if (!Number.isFinite(end) || end <= l.timeMs) return '';
-      return '<p begin="' + l.timeMs / 1000 + 's" end="' + end / 1000 + 's">' + esc(l.text) + '</p>';
+      const words = l.words;
+      const explicit =
+        words &&
+        words.length > 1 &&
+        words.map((w) => w.text).join('') === l.text &&
+        words.every(
+          (w, index) =>
+            Number.isFinite(w.timeMs) &&
+            Number.isFinite(w.endMs) &&
+            w.timeMs >= (words[index - 1]?.endMs ?? l.timeMs) &&
+            w.endMs > w.timeMs &&
+            w.endMs <= end,
+        );
+      const text = explicit
+        ? words!
+            .map(
+              (w) =>
+                '<span begin="' +
+                w.timeMs / 1000 +
+                's" end="' +
+                w.endMs / 1000 +
+                's">' +
+                esc(w.text) +
+                '</span>',
+            )
+            .join('')
+        : esc(l.text);
+      return '<p begin="' + l.timeMs / 1000 + 's" end="' + end / 1000 + 's">' + text + '</p>';
     })
     .join('');
   return body ? '<tt xmlns="http://www.w3.org/ns/ttml"><body><div>' + body + '</div></body></tt>' : null;

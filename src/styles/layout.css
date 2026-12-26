@@ -7,6 +7,7 @@
   transition: none;
 }
 .vy-frame[data-stage='true'] {
+  opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
@@ -109,4 +110,15 @@
 .vy-scroll {
   scrollbar-width: none;
   overscroll-behavior: contain;
+}
+.pc-brand {
+  font-size: 23px;
+  margin-bottom: 23px;
+}
+.pc-nav-item {
+  height: 40px;
+  font-size: 14px;
+}
+.pc-sidebar nav {
+  gap: 4px;
 }

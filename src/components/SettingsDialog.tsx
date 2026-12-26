@@ -3,7 +3,7 @@ import { For } from 'solid-js';
 import { appearance } from '@/store/appearance';
 import { playerStore } from '@/store/player';
 import { Settings } from './symbols/SfIcons';
-function Switch(props: { label: string; checked: () => boolean; change: (v: boolean) => void }) {
+function PreferenceToggle(props: { label: string; checked: () => boolean; change: (v: boolean) => void }) {
   return (
     <label class="glass-setting-row">
       {props.label}
@@ -44,10 +44,10 @@ export function SettingsDialog() {
         <h2 id="settings-title">Settings</h2>
         <div class="pc-preferences">
           <h3>Appearance</h3>
-          <Switch label="Light mode" checked={appearance.light} change={appearance.setLight} />
-          <Switch label="Reduce motion" checked={appearance.still} change={appearance.setStill} />
+          <PreferenceToggle label="Light mode" checked={appearance.light} change={appearance.setLight} />
+          <PreferenceToggle label="Reduce motion" checked={appearance.still} change={appearance.setStill} />
           <h3>Playback</h3>
-          <Switch label="AutoPlay" checked={playerStore.autoplay} change={playerStore.setAutoplay} />
+          <PreferenceToggle label="AutoPlay" checked={playerStore.autoplay} change={playerStore.setAutoplay} />
           <label class="glass-setting-row">
             Sleep timer
             <select
@@ -60,7 +60,7 @@ export function SettingsDialog() {
             </select>
           </label>
           <h3>Accessibility</h3>
-          <Switch
+          <PreferenceToggle
             label="Reduce transparency"
             checked={appearance.opaque}
             change={appearance.setOpaque}

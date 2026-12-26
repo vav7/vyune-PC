@@ -317,3 +317,39 @@ html[data-still] .pc-artist-motion-plane video {
     transition: none;
   }
 }
+
+/* One edge-to-edge visual plane, no duplicate cropped hero/video. */
+.pc-artist-plane,
+.pc-artist-motion-plane {
+  height: min(100vh, max(600px, 70vw));
+  min-height: 0;
+  object-position: center 38%;
+}
+.pc-artist-motion-plane :is(video, img) {
+  object-position: center 38%;
+}
+html:not([data-opaque]):has(.pc-artist-page) .pc-sidebar {
+  background: linear-gradient(90deg, #10101475, #10101438);
+  border-right-color: #ffffff10;
+}
+html[data-vy-theme='light']:not([data-opaque]):has(.pc-artist-page) .pc-sidebar {
+  background: #ffffff72;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-artist-play,
+  .pc-stage .pc-transport button,
+  .pc-search-suggestions {
+    transition: none;
+    animation: none;
+  }
+}
+.pc-artist-plane,
+.pc-artist-motion-plane {
+  mask-image: linear-gradient(#000 0%, #000 39%, #000e 52%, #0007 66%, transparent 85%);
+}
+.vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
+  background: linear-gradient(180deg, #090a0c15 0%, #090a0c18 30%, #090a0c6b 64%, #090a0cb8 100%);
+}
+html[data-vy-theme='light'] .vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
+  background: linear-gradient(180deg, #090a0c15 0%, #090a0c30 35%, #f7f7f7b5 75%, #f7f7f7 100%);
+}

@@ -1,8 +1,9 @@
-import { createSignal, Show } from 'solid-js';
+import { A } from '@solidjs/router';
+import { artistPath, trackPath } from '@/lib/navigation';
+import { createSignal, For, Show } from 'solid-js';
 import { Artwork } from '@/components/Artwork';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
-import { joinArtists } from '@/lib/format';
 import { Favorite, TrackMenu, Transport, VolumeControl, Scrubber } from '@/components/PlayerControls';
 import { List, LyricsSymbol, Volume2, VyuneMark } from '@/components/symbols/SfIcons';
 export function PlayerBar() {
@@ -19,17 +20,36 @@ export function PlayerBar() {
         }
       >
         {(track) => (
-          <button
-            class="pc-dock-credit"
-            aria-label={'Open full screen player for ' + track().title}
-            onClick={() => uiStore.setFullscreen(true)}
-          >
-            <Artwork src={track().thumb} alt={track().title} size={38} class="rounded-[8px]" />
+          <div class="pc-dock-credit">
+            <button
+              aria-label={'Open full screen player for ' + track().title}
+              onClick={() => uiStore.setFullscreen(true)}
+            >
+              <Artwork src={track().thumb} alt="" size={38} class="rounded-[8px]" />
+            </button>
             <span>
-              <strong>{track().title}</strong>
-              <small>{joinArtists(track().artists)}</small>
+              <strong>
+                <A
+                  href={trackPath(track()) || '#'}
+                  onClick={(e) => {
+                    if (!trackPath(track())) e.preventDefault();
+                  }}
+                >
+                  {track().title}
+                </A>
+              </strong>
+              <small>
+                <For each={track().artists}>
+                  {(name, i) => (
+                    <>
+                      <Show when={i() > 0}>, </Show>
+                      <A href={artistPath(name, track().artistIds?.[i()])}>{name}</A>
+                    </>
+                  )}
+                </For>
+              </small>
             </span>
-          </button>
+          </div>
         )}
       </Show>
       <div class="pc-dock-tools">

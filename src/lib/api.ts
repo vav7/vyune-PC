@@ -23,10 +23,10 @@ export const api = {
     invoke<AlbumDetail>('get_album', { id, title, subtitle }),
   getPlaylist: (id: string, source?: string) => invoke<PlaylistDetail>('get_playlist', { id, source }),
   getArtist: (id: string, name?: string) => invoke<ArtistDetail>('get_artist', { id, name }),
-  getArtistMotion: (name: string) =>
-    invoke<{ motion: string; preview?: string | null; logo?: string | null } | null>(
+  getArtistMotion: (name: string, song?: string) =>
+    invoke<{ motion?: string | null; preview?: string | null; logo?: string | null } | null>(
       'get_artist_motion',
-      { name },
+      { name, song },
     ),
   getArtistDiscography: (id: string) =>
     invoke<{ albums: MediaCard[]; singles: MediaCard[]; partial: boolean }>('get_artist_discography', {

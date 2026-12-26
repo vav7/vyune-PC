@@ -34,6 +34,12 @@ function art(i) {
 }
 const server = createServer(async (request, res) => {
   const p = new URL(request.url, 'http://localhost').pathname;
+  if (p === '/wordmark.svg') {
+    res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
+    return res.end(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="160"><text x="320" y="112" text-anchor="middle" fill="white" font-family="serif" font-size="94" font-weight="bold" font-style="italic">Studio Demo</text></svg>',
+    );
+  }
   if (p.startsWith('/art/')) {
     res.writeHead(200, { 'Content-Type': 'image/svg+xml' });
     return res.end(art(Number(p.split('/').at(-1).split('.')[0])));
@@ -118,14 +124,14 @@ const browser = await chromium.launch({
 const evidence = { screens: [], checks: [], errors: [] };
 const externalRequests = [];
 const motionFixture = process.env.VY_MOTION_FIXTURE;
-const fakeArt = 'https://fixture-art.mzstatic.com/';
+const fakeArt = 'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/fixture/';
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
 page.setDefaultTimeout(15000);
 await page.route('**/*', async (r) => {
   const url = r.request().url();
   if (url.startsWith(base)) return r.continue();
   if (motionFixture && url.startsWith(fakeArt)) {
-    const file = new URL(url).pathname.slice(1);
+    const file = new URL(url).pathname.split('/').at(-1);
     const headers = { 'access-control-allow-origin': '*' };
     if (file === 'master.m3u8')
       return r.fulfill({
@@ -218,10 +224,27 @@ await page.addInitScript(
               thumb: tracks[2].thumb,
               tracks,
             };
+          case 'get_playlist':
+            if (args.id === 'retry-demo' && !window.__retried) {
+              window.__retried = true;
+              throw new Error('Temporary playlist error');
+            }
+            return {
+              id: args.id,
+              source: 'fixture',
+              title: 'Collection detail',
+              subtitle: 'Studio Demo',
+              thumb: tracks[1].thumb,
+              tracks,
+            };
           case 'get_artist_motion':
             return motionFixture
-              ? { motion: 'https://fixture-art.mzstatic.com/master.m3u8', preview: tracks[2].thumb }
-              : null;
+              ? {
+                  motion: 'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/fixture/master.m3u8',
+                  preview: tracks[2].thumb,
+                  logo: new URL('/wordmark.svg', tracks[0].thumb).href,
+                }
+              : { logo: new URL('/wordmark.svg', tracks[0].thumb).href };
           case 'get_artist_discography':
             return {
               albums: [
@@ -242,6 +265,7 @@ await page.addInitScript(
               id: args.id,
               source: 'yt',
               name: 'Studio Demo',
+              description: 'Artist biography. https://www.instagram.com/studio_demo/',
               banner: tracks[2].thumb,
               thumb: tracks[2].thumb,
               topTracks: tracks,
@@ -259,11 +283,13 @@ await page.addInitScript(
                   {
                     timestamp: 10000,
                     endtime: 14000,
-                    text: [{ text: 'Crystal horizon', timestamp: 10000, endtime: 14000 }],
+                    text: [
+                      { text: 'Crystal ', timestamp: 10000, endtime: 12000 },
+                      { text: 'horizon', timestamp: 12000, endtime: 14000 },
+                    ],
                   },
                 ],
               },
-              ttml: '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="10s" end="14s"><span begin="10s" end="12s">Crystal </span><span begin="12s" end="14s">horizon</span></p></div></body></tt>',
               providers: [
                 { id: 'lyricsplus', label: 'LyricsPlus', configured: true },
                 { id: 'musixmatch', label: 'Musixmatch', configured: false },
@@ -375,6 +401,9 @@ try {
     await page.locator('.pc-stage').waitFor();
     const r = await page.locator('.pc-stage-art').boundingBox();
     assert.ok(Math.abs(r.width - r.height) < 2);
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('.vy-frame')).opacity === '0',
+    );
     await snap('stage-art');
     await page.getByRole('button', { name: 'Lyrics source' }).click();
     assert.ok(
@@ -420,7 +449,7 @@ try {
     assert.deepEqual(await effects(), ['0px', '0px']);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.waitForFunction(() => document.querySelector('am-lyrics')?.lineMotion === 'staggered');
-    assert.deepEqual(await effects(), ['3.5px', '-1.5px']);
+    assert.deepEqual(await effects(), ['3.5px', '-1px']);
     await renderer.evaluate((el) =>
       el.dispatchEvent(new CustomEvent('line-click', { detail: { timestamp: 10500 } })),
     );
@@ -469,12 +498,40 @@ try {
     const q = page.getByRole('combobox', { name: 'Search music' });
     await q.fill('aqua');
     await page.getByRole('listbox').waitFor();
+    assert.ok((await q.boundingBox()).y >= 29);
     await snap('search');
+    assert.equal(
+      await page.evaluate(() => window.__calls.filter((x) => x.cmd === 'search_all').length),
+      0,
+    );
+    await q.press('Enter');
+    await page.getByRole('heading', { name: 'Songs', exact: true }).waitFor();
+    await snap('search-results');
+    assert.equal(
+      await page.evaluate(() => window.__calls.filter((x) => x.cmd === 'search_all').length),
+      1,
+    );
+    await page.getByRole('button', { name: 'Playlists', exact: true }).click();
+    await page.locator('main a[href^="/playlist/"]').first().click();
+    await page.locator('.pc-release-header').waitFor();
+    await page.goBack();
+    await page.locator('.pc-search-filters button[aria-pressed=true]').waitFor();
+    assert.equal(await q.inputValue(), 'aqua');
+    assert.equal(
+      await page.locator('.pc-search-filters button[aria-pressed=true]').innerText(),
+      'Playlists',
+    );
+    assert.equal(
+      await page.evaluate(() => window.__calls.filter((x) => x.cmd === 'search_all').length),
+      1,
+    );
+    await page.getByRole('button', { name: 'All', exact: true }).click();
   });
   await check('Search clear invalidates old result', async () => {
     const q = page.getByRole('combobox', { name: 'Search music' });
     await page.evaluate(() => (window.__slowSearch = true));
     await q.fill('slow');
+    await q.press('Enter');
     await page.waitForFunction(() =>
       window.__calls.some((x) => x.cmd === 'search_all' && x.args.query === 'slow'),
     );
@@ -519,6 +576,7 @@ try {
     await page.goto(base + '/artist/UC-demo');
     await page.getByRole('heading', { name: 'Studio Demo', exact: true }).waitFor();
     await page.getByText('Extended release', { exact: true }).first().waitFor();
+    await page.locator('.pc-artist-wordmark').waitFor();
     assert.ok(await page.getByRole('heading', { name: 'Albums', exact: true }).isVisible());
     assert.ok(await page.getByRole('heading', { name: 'Singles & EPs', exact: true }).isVisible());
     const topSongs = page.locator('.pc-artist-top .pc-track-row');
@@ -542,6 +600,12 @@ try {
       await page.waitForFunction(() => document.querySelector('.pc-artist-motion-plane video')?.paused);
     }
     await snap('artist');
+    await page.getByRole('button', { name: 'About artist' }).click();
+    await page.locator('#pc-artist-about:focus').waitFor();
+    assert.equal(
+      await page.locator('.pc-social-links a').getAttribute('href'),
+      'https://www.instagram.com/studio_demo/',
+    );
     await page
       .locator('.pc-artist-page')
       .getByRole('link', { name: /Extended release/ })
@@ -550,6 +614,14 @@ try {
     await page.locator('.pc-release-header').waitFor();
     assert.equal(await page.locator('.pc-track-number').count(), tracks.length);
     await snap('album');
+    await page.getByRole('link', { name: 'Studio Demo', exact: true }).first().click();
+    await page.locator('.pc-artist-banner').waitFor();
+    await page.goto(base + '/playlist/retry-demo?source=fixture');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await page.getByRole('heading', { name: 'Collection detail' }).waitFor();
+    await page.getByRole('link', { name: 'Aqua Film', exact: true }).first().click();
+    await page.locator('.pc-release-header').waitFor();
+    assert.ok(page.url().includes('/album/'));
     await page.goto(base + '/');
     await page.getByRole('button', { name: 'Play Glass Shore', exact: true }).click();
     await page.getByRole('button', { name: 'Open full screen player for Glass Shore' }).waitFor();

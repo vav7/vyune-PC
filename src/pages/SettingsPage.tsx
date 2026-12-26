@@ -104,6 +104,16 @@ export default function SettingsPage() {
         <p class="pc-release-meta">
           Use your existing web server for its full provider registry. Only song metadata is sent. Leave
           blank for native LRCLIB and NetEase.
+          <br />
+          <span role="status">
+            {playerStore.lyricsServiceStatus() === 'connected'
+              ? 'Service connected'
+              : playerStore.lyricsServiceStatus() === 'unavailable'
+                ? 'Service unavailable. Check the address and server.'
+                : playerStore.lyricsOrigin()
+                  ? 'Service will be checked on the next track.'
+                  : 'Native sources only.'}
+          </span>
         </p>
       </section>
 

@@ -1,5 +1,6 @@
 import { For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
+import { artistPath, albumPath, trackPath } from '@/lib/navigation';
 import { Plus } from 'lucide-solid';
 import { Star, Play, TransportSymbol } from './symbols/SfIcons';
 import { Artwork } from './Artwork';
@@ -27,16 +28,11 @@ export function TrackRow(props: {
     }
   };
 
-  const artistHref = (artist: string, idx: number) => {
-    const id = props.track.artistIds?.[idx];
-    if (id && id.startsWith('UC')) {
-      return `/artist/${encodeURIComponent(id)}?name=${encodeURIComponent(artist)}`;
-    }
-    return `/artist/search?name=${encodeURIComponent(artist)}`;
-  };
-
   return (
     <div
+      onDblClick={(e) => {
+        if (!(e.target as HTMLElement).closest('a,button')) onPlay();
+      }}
       class={`vy-track-row pc-track-row group grid h-[58px] items-center gap-3.5 rounded-[10px] px-3 transition-colors duration-150 hover:bg-white/[0.075] ${
         props.showAlbum
           ? 'grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_auto_auto_44px]'
@@ -77,10 +73,12 @@ export function TrackRow(props: {
       </button>
 
       <div class="flex min-w-0 flex-col items-start">
-        <button
-          type="button"
-          onClick={onPlay}
-          class={`flex w-full items-center gap-1.5 truncate text-left text-[13.5px] font-medium ${
+        <A
+          href={trackPath(props.track) || '#'}
+          onClick={(e) => {
+            if (!trackPath(props.track)) e.preventDefault();
+          }}
+          class={`flex w-full items-center gap-1.5 truncate text-left text-[13.5px] font-medium hover:underline ${
             isActive() ? 'text-[#ff4f62]' : 'text-white/92 hover:text-white'
           }`}
         >
@@ -90,7 +88,7 @@ export function TrackRow(props: {
               E
             </span>
           </Show>
-        </button>
+        </A>
         <div class="flex w-full items-center gap-1 truncate text-[12px] text-white/55">
           <For each={props.track.artists.slice(0, 3)}>
             {(name, i) => (
@@ -99,7 +97,7 @@ export function TrackRow(props: {
                   <span>, </span>
                 </Show>
                 <A
-                  href={artistHref(name, i())}
+                  href={artistPath(name, props.track.artistIds?.[i()])}
                   onClick={(e) => e.stopPropagation()}
                   class="truncate transition-colors hover:text-white hover:underline"
                 >
@@ -113,11 +111,11 @@ export function TrackRow(props: {
 
       <Show when={props.showAlbum}>
         <Show
-          when={props.track.albumId}
+          when={albumPath(props.track)}
           fallback={<span class="truncate text-[12.5px] text-white/48">{props.track.album ?? ''}</span>}
         >
           <A
-            href={`/album/${encodeURIComponent(props.track.albumId!)}?title=${encodeURIComponent(props.track.album ?? '')}`}
+            href={albumPath(props.track)!}
             class="truncate text-[12.5px] text-white/48 transition-colors hover:text-white hover:underline"
           >
             {props.track.album ?? ''}

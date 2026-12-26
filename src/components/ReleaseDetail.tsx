@@ -5,23 +5,24 @@ import { Play, Shuffle } from './symbols/SfIcons';
 import { playerStore } from '@/store/player';
 import type { Track } from '@/lib/types';
 
+export function playCollection(tracks: Track[], shuffle = false) {
+  const list = [...tracks];
+  if (shuffle)
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+  if (list.length) void playerStore.playTrack(list[0], list);
+}
+
 export function ReleaseActions(props: { tracks: Track[] }) {
-  function play(shuffle = false) {
-    const list = [...props.tracks];
-    if (shuffle)
-      for (let i = list.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [list[i], list[j]] = [list[j], list[i]];
-      }
-    if (list.length) void playerStore.playTrack(list[0], list);
-  }
   return (
     <div class="pc-release-actions">
       <button
         type="button"
         class="pc-release-play"
         disabled={!props.tracks.length}
-        onClick={() => play()}
+        onClick={() => playCollection(props.tracks)}
       >
         <Play size={17} fill="currentColor" />
         Play
@@ -30,7 +31,7 @@ export function ReleaseActions(props: { tracks: Track[] }) {
         type="button"
         class="pc-release-shuffle pc-control-glass"
         disabled={!props.tracks.length}
-        onClick={() => play(true)}
+        onClick={() => playCollection(props.tracks, true)}
       >
         <Shuffle size={17} />
         Shuffle

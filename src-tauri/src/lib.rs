@@ -118,7 +118,7 @@ async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<Cache
 
 #[tauri::command]
 async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
-    const CACHE_KEY: &str = "home_feed_v3";
+    const CACHE_KEY: &str = "home_feed_v4";
     if let Some(cached) = state.db.get_cached(CACHE_KEY) {
         if let Ok(feed) = serde_json::from_str::<HomeFeed>(&cached) {
             return Ok(feed);
@@ -130,9 +130,9 @@ async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
     let (global_pl, new_albums, global_playlists, chill_playlists, india_playlists) = tokio::join!(
         innertube::get_playlist_detail(c, "PLDIoUOhQQPlWc-Kd6TCjTRIl0Z6fSQV0X"),
         innertube::search_albums(c, "new releases 2026", 14),
-        innertube::search_playlists(c, "Top Global Hits", 12),
-        innertube::search_playlists(c, "Late Night Chill", 12),
-        innertube::search_playlists(c, "Trending Bollywood Hits", 12),
+        innertube::search_featured_playlists(c, "Top Global Hits", 12),
+        innertube::search_featured_playlists(c, "Late Night Chill", 12),
+        innertube::search_featured_playlists(c, "Trending Bollywood Hits", 12),
     );
 
     let mut global_tracks = global_pl.map(|p| p.tracks).unwrap_or_default();
@@ -172,7 +172,10 @@ async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
     };
 
     if let Ok(json) = serde_json::to_string(&feed) {
-        if !feed.global_tracks.is_empty() {
+        if !feed.global_tracks.is_empty()
+            && !feed.new_releases.is_empty()
+            && feed.shelves.len() == 3
+        {
             state.db.set_cached(CACHE_KEY, &json, 1800);
         }
     }
@@ -193,7 +196,7 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
     }
 
     // Reject poisoned empty cache entries written by earlier versions
-    let key = format!("search_v3:{}", q.to_lowercase());
+    let key = format!("search_v4:{}", q.to_lowercase());
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(res) = serde_json::from_str::<SearchResults>(&cached) {
             return Ok(res);
@@ -292,7 +295,11 @@ async fn get_album(
     title: Option<String>,
     subtitle: Option<String>,
 ) -> Result<AlbumDetail, String> {
-    let key = format!("album_v2:{id}");
+    let key = format!(
+        "album_v3:{id}:{}:{}",
+        title.as_deref().unwrap_or(""),
+        subtitle.as_deref().unwrap_or("")
+    );
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(a) = serde_json::from_str::<AlbumDetail>(&cached) {
             return Ok(a);
@@ -302,25 +309,42 @@ async fn get_album(
     let c = &state.http;
     let detail = if id.starts_with("MPREb_") || id.starts_with("OLAK5uy_") {
         innertube::get_album_detail(c, &id).await
-    } else if let Some(sd) = saavn::get_album_detail(c, &id)
-        .await
-        .filter(|d| !d.tracks.is_empty())
+    } else if let Some(sd) = (if id == "search" {
+        None
+    } else {
+        saavn::get_album_detail(c, &id).await
+    })
+    .filter(|d| !d.tracks.is_empty())
     {
         Some(sd)
     } else {
         // Resolve Apple Music RSS album cards straight on YouTube Music
         let q = format!(
             "{} {}",
-            title.unwrap_or_default(),
-            subtitle.unwrap_or_default()
+            title.as_deref().unwrap_or(""),
+            subtitle.as_deref().unwrap_or("")
         )
         .trim()
         .to_string();
-        let found = innertube::search_albums(c, &q, 1).await;
-        if let Some(first) = found.first() {
-            innertube::get_album_detail(c, &first.id).await
-        } else {
-            None
+        let found = innertube::search_albums(c, &q, 8).await;
+        let mut matches = found.iter().filter(|card| {
+            let Some(name) = title.as_deref().filter(|s| !s.trim().is_empty()) else {
+                return false;
+            };
+            if !card.title.trim().eq_ignore_ascii_case(name.trim()) {
+                return false;
+            }
+            let credit = subtitle.as_deref().unwrap_or("").trim();
+            if credit.is_empty() {
+                return true;
+            }
+            card.subtitle
+                .split(['•', '·'])
+                .any(|part| part.trim().eq_ignore_ascii_case(credit))
+        });
+        match (matches.next(), matches.next()) {
+            (Some(card), None) => innertube::get_album_detail(c, &card.id).await,
+            _ => None,
         }
     }
     .ok_or_else(|| "Album not found".to_string())?;
@@ -337,10 +361,12 @@ async fn get_playlist(
     id: String,
     source: Option<String>,
 ) -> Result<PlaylistDetail, String> {
-    let key = format!("playlist_v2:{id}");
+    let key = format!("playlist_v3:{}:{id}", source.as_deref().unwrap_or(""));
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(p) = serde_json::from_str::<PlaylistDetail>(&cached) {
-            return Ok(p);
+            if !p.tracks.is_empty() {
+                return Ok(p);
+            }
         }
     }
 
@@ -357,6 +383,9 @@ async fn get_playlist(
     }
     .ok_or_else(|| "Playlist not found".to_string())?;
 
+    if detail.tracks.is_empty() {
+        return Err("No playlist tracks available. Try again.".into());
+    }
     if let Ok(json) = serde_json::to_string(&detail) {
         state.db.set_cached(&key, &json, 1800);
     }
@@ -369,7 +398,7 @@ async fn get_artist(
     id: String,
     name: Option<String>,
 ) -> Result<ArtistDetail, String> {
-    let key = format!("artist_v2:{id}:{}", name.as_deref().unwrap_or(""));
+    let key = format!("artist_v3:{id}:{}", name.as_deref().unwrap_or(""));
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(a) = serde_json::from_str::<ArtistDetail>(&cached) {
             return Ok(a);
@@ -379,17 +408,28 @@ async fn get_artist(
     let c = &state.http;
     let detail = if id.starts_with("UC") {
         innertube::get_artist_detail(c, &id).await
-    } else if let Some(n) = name.clone().filter(|s| !s.trim().is_empty()) {
-        let hits = innertube::search_artists(c, &n, 1).await;
-        if let Some(first) = hits.first() {
-            innertube::get_artist_detail(c, &first.id).await
+    } else {
+        let direct = if !id.is_empty() && id != "search" {
+            saavn::get_artist_detail(c, &id).await
+        } else {
+            None
+        };
+        if direct.is_some() {
+            direct
+        } else if let Some(n) = name.clone().filter(|s| !s.trim().is_empty()) {
+            let hits = innertube::search_artists(c, &n, 10).await;
+            let exact: Vec<_> = hits
+                .iter()
+                .filter(|a| a.title.trim().eq_ignore_ascii_case(n.trim()))
+                .collect();
+            if exact.len() == 1 {
+                innertube::get_artist_detail(c, &exact[0].id).await
+            } else {
+                None
+            }
         } else {
             None
         }
-    } else if !id.is_empty() && id != "search" {
-        saavn::get_artist_detail(c, &id).await
-    } else {
-        None
     }
     .ok_or_else(|| "Artist not found".to_string())?;
 
@@ -412,14 +452,19 @@ async fn get_artist(
 async fn get_artist_motion(
     state: State<'_, AppState>,
     name: String,
+    song: Option<String>,
 ) -> Result<Option<serde_json::Value>, String> {
-    let key = format!("artist_motion_v1:{}", name.to_lowercase());
+    let key = format!(
+        "artist_motion_v2:{}:{}",
+        name.to_lowercase(),
+        song.as_deref().unwrap_or("")
+    );
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(value) = serde_json::from_str::<serde_json::Value>(&cached) {
             return Ok(Some(value));
         }
     }
-    let result = apple::artist_motion_metadata(&state.http, &name).await;
+    let result = apple::artist_motion_metadata(&state.http, &name, song.as_deref()).await;
     if let Some(ref value) = result {
         state.db.set_cached(&key, &value.to_string(), 86400);
     }

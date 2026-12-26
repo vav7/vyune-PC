@@ -17,7 +17,12 @@ export function MediaCard(props: { item: MediaCardType; width?: number }) {
   };
 
   return (
-    <A href={href()} class="vy-card pc-media-card" style={{ '--card-width': `${w()}px` }}>
+    <A
+      href={href()}
+      class="vy-card pc-media-card"
+      data-kind={props.item.kind}
+      style={{ '--card-width': `${w()}px` }}
+    >
       <div
         class="relative overflow-hidden shadow-[0_6px_20px_-6px_rgba(0,0,0,0.65)]"
         style={{ 'border-radius': props.item.kind === 'artist' ? '9999px' : '8px' }}

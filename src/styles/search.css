@@ -7,7 +7,8 @@
 .pc-search-box {
   width: min(544px, 100%);
   margin: auto;
-  position: relative;
+  position: sticky;
+  top: 10px;
   z-index: 22;
 }
 .pc-search-form {
@@ -66,4 +67,33 @@ html[data-vy-theme='light'] .pc-dock {
   background: rgb(248 248 248 / 0.37);
   backdrop-filter: blur(17px) saturate(132%) brightness(1.02);
   border-color: #ffffff72;
+}
+html:not([data-opaque]):not([data-vy-theme='light']) .pc-search-form {
+  backdrop-filter: blur(24px) saturate(170%) brightness(0.96);
+  background: linear-gradient(155deg, #fff1, transparent 50%), #10101365;
+  box-shadow:
+    inset 0 1px 1px #fff3,
+    0 4px 16px #0002;
+}
+html:not([data-opaque]):not([data-vy-theme='light']) .pc-search-suggestions {
+  width: min(376px, 100%);
+  backdrop-filter: blur(32px) saturate(175%) brightness(0.93);
+  background: linear-gradient(150deg, #fff1, transparent 40%), #12121670;
+  box-shadow:
+    inset 0 1px 1px #fff3,
+    0 14px 35px #0005;
+  animation: pc-search-open 0.18s var(--pc-spring) both;
+}
+@keyframes pc-search-open {
+  from {
+    opacity: 0;
+    transform: translateY(-5px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.pc-search-wrapper {
+  padding-top: 10px;
 }
