@@ -13,6 +13,7 @@ static OG_IMAGE_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#"property="og:image"\s+content="([^"]+)""#).expect("valid regex"));
 
 /// Fetch top songs from Apple Music public RSS feed (fast, unauthenticated).
+#[allow(dead_code)]
 pub async fn fetch_top_songs(client: &Client, storefront: &str, limit: usize) -> Vec<(String, String, Option<String>)> {
     let url = format!(
         "https://rss.applemarketingtools.com/api/v2/{}/music/most-played/{}/songs.json",

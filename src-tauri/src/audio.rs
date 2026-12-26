@@ -152,6 +152,8 @@ enum ControlMsg {
     Load {
         track_id: String,
         url: String,
+        user_agent: Option<String>,
+        content_length: Option<u64>,
         duration_hint: f64,
     },
     Pause,
@@ -214,10 +216,19 @@ impl AudioEngine {
         }
     }
 
-    pub fn load_and_play(&self, track_id: String, url: String, duration_hint: f64) {
+    pub fn load_and_play(
+        &self,
+        track_id: String,
+        url: String,
+        user_agent: Option<String>,
+        content_length: Option<u64>,
+        duration_hint: f64,
+    ) {
         let _ = self.tx.send(ControlMsg::Load {
             track_id,
             url,
+            user_agent,
+            content_length,
             duration_hint,
         });
     }
@@ -282,6 +293,8 @@ fn audio_supervisor(
             Ok(ControlMsg::Load {
                 track_id,
                 url,
+                user_agent,
+                content_length,
                 duration_hint,
             }) => {
                 if let Some(prev) = active.take() {
@@ -289,6 +302,11 @@ fn audio_supervisor(
                 }
 
                 let shared = SharedStream::new();
+                if let Some(len) = content_length {
+                    if let Ok(mut g) = shared.inner.lock() {
+                        g.total_len = Some(len);
+                    }
+                }
                 let stop_flag = Arc::new(AtomicBool::new(false));
                 let seek_req_ms = Arc::new(AtomicU64::new(u64::MAX));
                 let position_ms = Arc::new(AtomicU64::new(0));
@@ -306,15 +324,127 @@ fn audio_supervisor(
                     emit_state(&app, &state);
                 }
 
-                // Spawn async progressive HTTP downloader
+                // Spawn async progressive HTTP downloader (chunked Range for googlevideo.com to avoid throttling!)
                 let dl_client = client.clone();
                 let dl_shared = Arc::clone(&shared);
                 let dl_url = url.clone();
+                let dl_ua = user_agent.unwrap_or_else(|| {
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36".to_string()
+                });
                 let dl_stop = Arc::clone(&stop_flag);
+                let is_googlevideo = dl_url.contains("googlevideo.com");
                 tauri::async_runtime::spawn(async move {
+                    if is_googlevideo {
+                        const CHUNK_SIZE: u64 = 512 * 1024; // 512 KB range chunks — unthrottled & fast start
+                        let mut offset: u64 = 0;
+                        let mut total_opt: Option<u64> = content_length;
+
+                        while !dl_stop.load(Ordering::Relaxed) {
+                            let end = match total_opt {
+                                Some(total) if offset >= total => break,
+                                Some(total) => (offset + CHUNK_SIZE - 1).min(total - 1),
+                                None => offset + CHUNK_SIZE - 1,
+                            };
+
+                            let res = dl_client
+                                .get(&dl_url)
+                                .header("User-Agent", &dl_ua)
+                                .header("Range", format!("bytes={offset}-{end}"))
+                                .timeout(Duration::from_secs(20))
+                                .send()
+                                .await;
+
+                            let resp = match res {
+                                Ok(r) if r.status().is_success() || r.status().as_u16() == 206 => r,
+                                Ok(r) => {
+                                    if let Ok(mut g) = dl_shared.inner.lock() {
+                                        if g.data.is_empty() {
+                                            g.failed = Some(format!("HTTP {}", r.status()));
+                                        }
+                                        g.finished = true;
+                                        dl_shared.cvar.notify_all();
+                                    }
+                                    return;
+                                }
+                                Err(e) => {
+                                    if let Ok(mut g) = dl_shared.inner.lock() {
+                                        if g.data.is_empty() {
+                                            g.failed = Some(e.to_string());
+                                        }
+                                        g.finished = true;
+                                        dl_shared.cvar.notify_all();
+                                    }
+                                    return;
+                                }
+                            };
+
+                            // Parse total size from Content-Range: bytes 0-524287/3264188
+                            if total_opt.is_none() {
+                                if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
+                                    if let Some(tot) = cr.rsplit('/').next().and_then(|s| s.trim().parse::<u64>().ok()) {
+                                        total_opt = Some(tot);
+                                        if let Ok(mut g) = dl_shared.inner.lock() {
+                                            g.total_len = Some(tot);
+                                            g.data.reserve(tot.min(18 * 1024 * 1024) as usize);
+                                        }
+                                    }
+                                }
+                            }
+
+                            let mut got_any = false;
+                            let mut stream = resp.bytes_stream();
+                            while let Some(chunk) = stream.next().await {
+                                if dl_stop.load(Ordering::Relaxed) {
+                                    return;
+                                }
+                                match chunk {
+                                    Ok(bytes) => {
+                                        if !bytes.is_empty() {
+                                            got_any = true;
+                                            offset += bytes.len() as u64;
+                                            if let Ok(mut g) = dl_shared.inner.lock() {
+                                                if g.aborted {
+                                                    return;
+                                                }
+                                                g.data.extend_from_slice(&bytes);
+                                                dl_shared.cvar.notify_all();
+                                            }
+                                        }
+                                    }
+                                    Err(e) => {
+                                        if let Ok(mut g) = dl_shared.inner.lock() {
+                                            if g.data.is_empty() {
+                                                g.failed = Some(e.to_string());
+                                            }
+                                            g.finished = true;
+                                            dl_shared.cvar.notify_all();
+                                        }
+                                        return;
+                                    }
+                                }
+                            }
+
+                            if !got_any {
+                                break;
+                            }
+                            if let Some(total) = total_opt {
+                                if offset >= total {
+                                    break;
+                                }
+                            }
+                        }
+
+                        if let Ok(mut g) = dl_shared.inner.lock() {
+                            g.finished = true;
+                            dl_shared.cvar.notify_all();
+                        }
+                        return;
+                    }
+
+                    // Standard progressive HTTP download (JioSaavn / Akamai / other direct streams)
                     let res = dl_client
                         .get(&dl_url)
-                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
+                        .header("User-Agent", &dl_ua)
                         .timeout(Duration::from_secs(120))
                         .send()
                         .await;
@@ -531,7 +661,15 @@ fn run_decode_and_output(
 
     let mut hint = Hint::new();
     let lower_url = url.to_lowercase();
-    if lower_url.contains(".mp4") || lower_url.contains(".m4a") || lower_url.contains(".aac") {
+    if lower_url.contains(".mp4")
+        || lower_url.contains(".m4a")
+        || lower_url.contains(".aac")
+        || lower_url.contains("mime=audio%2fmp4")
+        || lower_url.contains("mime=audio/mp4")
+        || lower_url.contains("itag=140")
+        || lower_url.contains("itag=141")
+        || lower_url.contains("googlevideo.com")
+    {
         hint.with_extension("mp4");
     } else if lower_url.contains(".mp3") {
         hint.with_extension("mp3");

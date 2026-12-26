@@ -193,6 +193,9 @@ function initListeners() {
     setStatus((st.status as ReturnType<typeof status>) || 'idle');
     setPositionSec(st.positionSec ?? 0);
     if (st.durationSec > 0) setDurationSec(st.durationSec);
+    if (st.status === 'error' && st.error) {
+      uiStore.showToast(`Playback error: ${st.error}`);
+    }
     if (st.status === 'ended') {
       void next(true);
     }

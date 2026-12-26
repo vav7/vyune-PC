@@ -305,6 +305,7 @@ pub async fn search_tracks(client: &Client, query: &str, limit: usize) -> Vec<Tr
     out
 }
 
+#[allow(dead_code)]
 pub async fn search_albums(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
     let limit_s = limit.min(24).to_string();
     let Some(json) = api_get(
@@ -326,6 +327,7 @@ pub async fn search_albums(client: &Client, query: &str, limit: usize) -> Vec<Me
         .unwrap_or_default()
 }
 
+#[allow(dead_code)]
 pub async fn search_playlists(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
     let limit_s = limit.min(24).to_string();
     let Some(json) = api_get(
@@ -347,6 +349,7 @@ pub async fn search_playlists(client: &Client, query: &str, limit: usize) -> Vec
         .unwrap_or_default()
 }
 
+#[allow(dead_code)]
 pub async fn search_artists(client: &Client, query: &str, limit: usize) -> Vec<MediaCard> {
     let limit_s = limit.min(24).to_string();
     let Some(json) = api_get(

@@ -322,15 +322,23 @@ async fn get_lyrics(
 #[tauri::command]
 async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), String> {
     let mut resolved = track.clone();
-    let stream_cache_key = format!("stream_v2:{}", resolved.id);
+    let mut user_agent: Option<String> = None;
+    let mut content_length: Option<u64> = None;
 
-    // Instant replay from SQLite cache (0ms upstream lookup!)
-    if resolved.stream_url.is_none() {
-        if let Some(cached_url) = state.db.get_cached(&stream_cache_key) {
-            resolved.stream_url = Some(cached_url);
+    // 1. Direct YouTube Music InnerTube `IOS` client stream (exact recording, zero deciphering!)
+    if resolved.stream_url.is_none() && resolved.source == "yt" {
+        if let Some(yt_stream) = innertube::resolve_audio_stream(&state.http, &resolved.id).await {
+            resolved.stream_url = Some(yt_stream.url);
+            resolved.bitrate_kbps = Some(yt_stream.bitrate_kbps);
+            if resolved.duration == 0 && yt_stream.duration_sec > 0 {
+                resolved.duration = yt_stream.duration_sec;
+            }
+            user_agent = Some(yt_stream.user_agent);
+            content_length = yt_stream.content_length;
         }
     }
 
+    // 2. JioSaavn 320 kbps direct stream (for Saavn tracks or as fallback if InnerTube fails)
     if resolved.stream_url.is_none() {
         if resolved.source == "saavn" {
             if let Some(full) = saavn::get_song_details(&state.http, &resolved.id).await {
@@ -354,20 +362,26 @@ async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), Stri
                 }
             }
         }
-        if let Some(ref u) = resolved.stream_url {
-            state.db.set_cached(&stream_cache_key, u, 3 * 3600);
-        }
     }
 
     let url = resolved
         .stream_url
         .clone()
-        .ok_or_else(|| "Studio stream not found for this track".to_string())?;
+        .ok_or_else(|| "No playable stream found for this track".to_string())?;
 
-    state.db.record_history(&resolved);
-    state
-        .audio
-        .load_and_play(resolved.id, url, resolved.duration as f64);
+    let mut history_entry = resolved.clone();
+    if history_entry.source == "yt" {
+        // Signed googlevideo.com URLs expire; resolve fresh when replayed from history
+        history_entry.stream_url = None;
+    }
+    state.db.record_history(&history_entry);
+    state.audio.load_and_play(
+        resolved.id,
+        url,
+        user_agent,
+        content_length,
+        resolved.duration as f64,
+    );
     Ok(())
 }
 

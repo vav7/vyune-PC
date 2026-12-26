@@ -6,9 +6,89 @@ use serde_json::{json, Value};
 use crate::models::{AlbumDetail, ArtistDetail, MediaCard, PlaylistDetail, Track};
 
 const YTM_BASE: &str = "https://music.youtube.com/youtubei/v1";
+const YT_PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
 const CLIENT_NAME: &str = "WEB_REMIX";
 const CLIENT_VERSION: &str = "1.20250115.01.00";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+pub const IOS_UA: &str = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
+
+#[derive(Debug, Clone)]
+pub struct ResolvedStream {
+    pub url: String,
+    pub user_agent: String,
+    pub bitrate_kbps: u32,
+    pub duration_sec: u64,
+    pub content_length: Option<u64>,
+}
+
+/// Resolve a direct, unencrypted playable AAC/MP4 audio URL from YouTube InnerTube (`IOS` client).
+/// Zero JS deciphering, zero yt-dlp, zero server required.
+pub async fn resolve_audio_stream(client: &Client, video_id: &str) -> Option<ResolvedStream> {
+    let body = json!({
+        "context": {
+            "client": {
+                "clientName": "IOS",
+                "clientVersion": "20.10.4",
+                "deviceMake": "Apple",
+                "deviceModel": "iPhone16,2",
+                "hl": "en",
+                "gl": "US"
+            }
+        },
+        "videoId": video_id,
+        "contentCheckOk": true,
+        "racyCheckOk": true
+    });
+
+    let res = client
+        .post(YT_PLAYER_URL)
+        .header("User-Agent", IOS_UA)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .ok()?;
+
+    if !res.status().is_success() {
+        return None;
+    }
+    let val = res.json::<Value>().await.ok()?;
+    if val["playabilityStatus"]["status"].as_str() != Some("OK") {
+        return None;
+    }
+
+    let duration_sec = val["videoDetails"]["lengthSeconds"]
+        .as_str()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+
+    let formats = val["streamingData"]["adaptiveFormats"].as_array()?;
+    // Prefer direct audio/mp4 (AAC `mp4a.40.2`, itag 140/141) so Symphonia decodes natively with zero extra deps
+    let best = formats
+        .iter()
+        .filter(|f| {
+            let mime = f["mimeType"].as_str().unwrap_or("");
+            mime.starts_with("audio/mp4") && f["url"].as_str().is_some()
+        })
+        .max_by_key(|f| f["bitrate"].as_u64().unwrap_or(0))?;
+
+    let url = best["url"].as_str()?.to_string();
+    let bitrate_kbps = (best["bitrate"].as_u64().unwrap_or(128_000) / 1000) as u32;
+    let content_length = best["contentLength"]
+        .as_str()
+        .and_then(|s| s.parse::<u64>().ok())
+        .or_else(|| best["contentLength"].as_u64());
+
+    Some(ResolvedStream {
+        url,
+        user_agent: IOS_UA.to_string(),
+        bitrate_kbps,
+        duration_sec,
+        content_length,
+    })
+}
 
 // Verified YouTube Music InnerTube filter params
 pub const FILTER_SONGS: &str = "EgWKAQIIAWoMEAMQBBAJEAoQBRAA";
