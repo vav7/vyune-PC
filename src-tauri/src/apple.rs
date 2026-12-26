@@ -272,11 +272,15 @@ pub async fn artist_motion_metadata(
     let html = String::from_utf8(bytes).ok()?;
     parse_artist_motion_page(&html)
 }
-fn parse_artist_motion_page(html: &str) -> Option<Value> {
+fn serialized_page(html: &str) -> Option<Value> {
     let marker = html.find("id=\"serialized-server-data\"")?;
     let begin = marker + html[marker..].find('>')? + 1;
     let end = begin + html[begin..].find("</script>")?;
-    let json: Value = serde_json::from_str(&html[begin..end]).ok()?;
+    serde_json::from_str(&html[begin..end]).ok()
+}
+
+fn parse_artist_motion_page(html: &str) -> Option<Value> {
+    let json = serialized_page(html)?;
     let header = find_artist_header(&json, 0)?;
     let wide = &header["wideVideoArtwork"]["dictionary"];
     let square = &header["videoArtwork"]["dictionary"];
@@ -364,4 +368,81 @@ mod motion_tests {
         assert!(data["motion"].is_null());
         assert!(data["logo"].as_str().unwrap().contains("800x200bb.png"));
     }
+}
+
+fn square_motion(node: &Value) -> Option<&str> {
+    if let Some(url) = node
+        .pointer("/videoArtwork/dictionary/motionDetailSquare/video")
+        .and_then(Value::as_str)
+    {
+        return Some(url);
+    }
+    match node {
+        Value::Object(map) => map.values().find_map(square_motion),
+        Value::Array(items) => items.iter().find_map(square_motion),
+        _ => None,
+    }
+}
+
+pub async fn album_motion(
+    client: &Client,
+    artist: &str,
+    name: &str,
+    by_song: bool,
+) -> Option<String> {
+    let key = |s: &str| {
+        s.chars()
+            .filter(|c| c.is_alphanumeric())
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
+    };
+    let artist_key = key(artist);
+    let name_key = key(name);
+    if artist_key.is_empty() || name_key.is_empty() {
+        return None;
+    }
+    let term = format!("{artist} {name}");
+    let result: Value = client
+        .get("https://itunes.apple.com/search")
+        .query(&[
+            ("term", term.as_str()),
+            ("entity", if by_song { "song" } else { "album" }),
+            ("limit", "10"),
+        ])
+        .header("User-Agent", UA)
+        .timeout(Duration::from_secs(6))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    let field = if by_song {
+        "trackName"
+    } else {
+        "collectionName"
+    };
+    let row = result["results"].as_array()?.iter().find(|row| {
+        row[field].as_str().is_some_and(|s| key(s) == name_key)
+            && row["artistName"].as_str().is_some_and(|s| {
+                s.split([',', '&']).any(|a| key(a) == artist_key) || key(s) == artist_key
+            })
+    })?;
+    let id = row["collectionId"].as_u64()?;
+    let html = client
+        .get(format!("https://music.apple.com/us/album/{id}"))
+        .header("User-Agent", UA)
+        .timeout(Duration::from_secs(7))
+        .send()
+        .await
+        .ok()?
+        .error_for_status()
+        .ok()?
+        .text()
+        .await
+        .ok()?;
+    let page = serialized_page(&html)?;
+    square_motion(&page).map(str::to_owned)
 }

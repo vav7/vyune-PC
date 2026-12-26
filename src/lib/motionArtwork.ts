@@ -20,31 +20,48 @@ export function appleManifestUrl(raw: string): boolean {
 export function selectSilentVariant(master: string, base: string): string | null {
   if (!appleManifestUrl(base) || !master.startsWith('#EXTM3U')) return null;
   const rows = master.split(/\r?\n/).map((s) => s.trim());
-  const candidates: { url: string; pixels: number; bandwidth: number }[] = [];
+  // HLS CODECS describes the whole presentation. An external audio group
+  // has its own URI for every rendition. Load only the separate video playlist.
+  const audio = rows.filter((row) => row.startsWith('#EXT-X-MEDIA:') && /\bTYPE=AUDIO\b/.test(row));
+  const candidates: { url: string; pixels: number; bandwidth: number; avc: boolean }[] = [];
   for (let i = 0; i < rows.length; i++) {
     const info = rows[i];
-    if (!info.startsWith('#EXT-X-STREAM-INF:') || /\bAUDIO\s*=/.test(info)) continue;
+    if (!info.startsWith('#EXT-X-STREAM-INF:')) continue;
+    const group = info.match(/\bAUDIO="([^"]+)"/)?.[1];
     const codecs =
       info
         .match(/\bCODECS="([^"]+)"/)?.[1]
         .split(',')
-        .map((s) => s.trim()) ?? [];
-    if (!codecs.length || codecs.some((c) => !/^(avc[13]|hvc1|hev1|av01|vp09)\./i.test(c))) continue;
+        .map((c) => c.trim()) ?? [];
+    const video = codecs.filter((c) => /^(avc[13]|hvc1|hev1|av01|vp09)\./i.test(c));
+    if (video.length !== 1) continue;
     const next = rows[i + 1];
     if (!next || next.startsWith('#')) continue;
+    if (group) {
+      const tracks = audio.filter((row) => row.match(/\bGROUP-ID="([^"]+)"/)?.[1] === group);
+      if (!tracks.length || !tracks.every((row) => /\bURI="[^"]+"/.test(row))) continue;
+      if (
+        !/_video_[^/]+\.m3u8(?:\?|$)/i.test(next) ||
+        codecs.some((c) => c !== video[0] && !/^mp4a\./.test(c))
+      )
+        continue;
+    } else if (codecs.length !== 1 || /\bAUDIO\s*=/.test(info)) continue;
     try {
       const url = new URL(next, base).href;
       if (!appleManifestUrl(url)) continue;
       const res = info.match(/\bRESOLUTION=(\d+)x(\d+)/);
       const bandwidth = Number(info.match(/(?:^|[:,])BANDWIDTH=(\d+)/)?.[1] || 0);
       const pixels = res ? Number(res[1]) * Number(res[2]) : 0;
-      candidates.push({ url, pixels, bandwidth });
+      candidates.push({ url, pixels, bandwidth, avc: video[0].startsWith('avc') });
     } catch {}
   }
   const suitable = candidates.filter((c) => c.pixels > 0 && c.pixels <= 1920 * 1080);
   return (
-    (suitable.length ? suitable : candidates).sort((a, b) =>
-      suitable.length ? b.pixels - a.pixels : a.pixels - b.pixels || a.bandwidth - b.bandwidth,
+    (suitable.length ? suitable : candidates).sort(
+      (a, b) =>
+        Number(b.avc) - Number(a.avc) ||
+        (suitable.length ? b.pixels - a.pixels : a.pixels - b.pixels) ||
+        a.bandwidth - b.bandwidth,
     )[0]?.url ?? null
   );
 }

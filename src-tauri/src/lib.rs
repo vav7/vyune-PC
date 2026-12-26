@@ -422,10 +422,16 @@ async fn get_artist(
                 .iter()
                 .filter(|a| a.title.trim().eq_ignore_ascii_case(n.trim()))
                 .collect();
-            if exact.len() == 1 {
-                innertube::get_artist_detail(c, &exact[0].id).await
+            // Preserve intentional capitalization when artists differ only by case.
+            let mut matching_case = exact.iter().filter(|a| a.title.trim() == n.trim());
+            let candidate = if exact.len() == 1 {
+                Some(exact[0])
             } else {
-                None
+                matching_case.next().copied().filter(|_| matching_case.next().is_none())
+            };
+            match candidate {
+                Some(artist) => innertube::get_artist_detail(c, &artist.id).await,
+                None => None,
             }
         } else {
             None
@@ -446,6 +452,25 @@ async fn get_artist(
         state.db.set_cached(&key, &json, 3600);
     }
     Ok(detail)
+}
+
+#[tauri::command]
+async fn get_album_motion(
+    state: State<'_, AppState>,
+    title: String,
+    artist: String,
+    album: String,
+) -> Result<Option<String>, String> {
+    let name = if album.trim().is_empty() { &title } else { &album };
+    let key = format!("album_motion_v1:{artist}:{name}");
+    if let Some(url) = state.db.get_cached(&key) {
+        return Ok(Some(url));
+    }
+    let url = apple::album_motion(&state.http, &artist, name, album.trim().is_empty()).await;
+    if let Some(value) = &url {
+        state.db.set_cached(&key, value, 86_400);
+    }
+    Ok(url)
 }
 
 #[tauri::command]
@@ -736,7 +761,8 @@ pub fn run() {
             get_genres,
             get_lyrics,
             web_service::get_web_lyrics,
-            web_service::get_album_motion,
+            web_service::has_local_lyrics,
+            get_album_motion,
             prefetch_track,
             play_track,
             audio_pause,

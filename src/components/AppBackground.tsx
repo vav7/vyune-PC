@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, onCleanup, onMount } from 'solid-js';
 import { MotionArtwork } from './MotionArtwork';
-import { useArtworkField } from '@/lib/color';
+import { dusk, useArtworkField } from '@/lib/color';
 import { appearance } from '@/store/appearance';
 import { playerStore } from '@/store/player';
 import { uiStore } from '@/store/ui';
@@ -11,7 +11,6 @@ export function AppBackground() {
     () => artistScene() || releaseScene() || playerStore.current()?.thumb || appearance.fallbackArt(),
   );
   const field = useArtworkField(src);
-  const rawFallback = createMemo(() => (field()?.fallback ? src() : null));
   const [layers, setLayers] = createSignal<string[]>([]);
   const [visible, setVisible] = createSignal(!document.hidden);
   const [systemStill, setSystemStill] = createSignal(
@@ -30,8 +29,14 @@ export function AppBackground() {
     });
   });
   createEffect(() => {
-    const texture = field()?.texture;
-    if (!texture) return;
+    const [a, b] = (field() ?? dusk).palette;
+    const texture =
+      'radial-gradient(ellipse 78% 92% at 18% 12%, ' +
+      a +
+      ', transparent 92%),' +
+      'radial-gradient(ellipse 78% 90% at 88% 64%, ' +
+      b +
+      ', transparent 96%)';
     if (appearance.still() || systemStill()) {
       clearTimeout(fadeTimer);
       setLayers([texture]);
@@ -64,15 +69,10 @@ export function AppBackground() {
       <For each={layers()}>
         {(texture, i) => (
           <div class="vy-mesh-field" data-enter={layers().length > 1 && i() === layers().length - 1}>
-            <div class="vy-mesh-texture" style={{ 'background-image': `url("${texture}")` }} />
+            <div class="vy-mesh-texture" style={{ 'background-image': texture }} />
           </div>
         )}
       </For>
-      <Show when={!artistScene() ? rawFallback() : null}>
-        {(source) => (
-          <img class="pc-mesh-fallback-art" src={source()!} alt="" referrerPolicy="no-referrer" />
-        )}
-      </Show>
       <Show when={artistScene()}>
         {(source) => <img class="pc-artist-plane" src={source()} alt="" referrerPolicy="no-referrer" />}
       </Show>

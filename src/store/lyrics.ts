@@ -6,7 +6,7 @@ import {
   WEB_PROVIDERS,
   nativeProvider,
   normalizeWebLyrics,
-  lyricQuality,
+  preferLyrics,
   validatedLyricsOrigin,
   type ProviderChoice,
 } from '@/lib/lyricsSources';
@@ -33,6 +33,18 @@ export function createLyricsStore(current: Accessor<Track | null>) {
   const [lyricsOrigin, setLyricsOriginSignal] = createSignal(
     validatedLyricsOrigin(localStorage.getItem('vy-lyrics-origin') || '') || '',
   );
+  const [localEngine, setLocalEngine] = createSignal(false);
+  const detection = api
+    .hasLocalLyrics()
+    .then((found) => setLocalEngine(!!found))
+    .catch(() => false);
+  const [useEngine, setUseEngine] = createSignal(localStorage.getItem('vy-use-engine') !== 'false');
+  const extendedLyrics = () => !!lyricsOrigin() || (localEngine() && useEngine());
+  function enableLocalEngine(enabled: boolean) {
+    setUseEngine(enabled);
+    localStorage.setItem('vy-use-engine', String(enabled));
+    setLyricsOrigin(lyricsOrigin());
+  }
   const [lyricsSource, setLyricsSourceSignal] = createSignal('');
   const [lyricsServiceStatus, setLyricsServiceStatus] = createSignal<
     'native' | 'checking' | 'connected' | 'unavailable'
@@ -45,7 +57,7 @@ export function createLyricsStore(current: Accessor<Track | null>) {
         id,
         label,
         configured:
-          nativeProvider(id) || (!!lyricsOrigin() && (remote?.configured ?? id !== 'musixmatch')),
+          nativeProvider(id) || (extendedLyrics() && (remote?.configured ?? id !== 'musixmatch')),
       };
     });
   function setLyricsOrigin(raw: string) {
@@ -78,7 +90,7 @@ export function createLyricsStore(current: Accessor<Track | null>) {
       if (!currentRequest() || !res) return;
       const timed = res.ttml ? readTtml(res.ttml) : null;
       const next = timed ? { ...res, synced: true, lines: timed.lines } : res;
-      if (lyricQuality(next) > lyricQuality(providerLyrics())) {
+      if (preferLyrics(next, providerLyrics())) {
         setLyrics(next);
         setLyricsLoading(false);
       }
@@ -92,7 +104,12 @@ export function createLyricsStore(current: Accessor<Track | null>) {
           .catch(() => {}),
       );
     }
-    if (origin) {
+    await detection;
+    if (!currentRequest()) return;
+    if (extendedLyrics()) {
+      // Avoid starting provider workers for tracks skipped in quick succession.
+      if (!origin && !source) await new Promise((resolve) => setTimeout(resolve, 300));
+      if (!currentRequest()) return;
       setLyricsServiceStatus('checking');
       tasks.push(
         api
@@ -126,6 +143,10 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     controls: {
       lyrics,
       lyricsOrigin,
+      localEngine,
+      useEngine,
+      enableLocalEngine,
+      extendedLyrics,
       lyricsServiceStatus,
       setLyricsOrigin,
       lyricsSource,

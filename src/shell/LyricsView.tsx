@@ -98,7 +98,20 @@ export function LyricsView(props: { large?: boolean }) {
       >
         <Show
           when={p.lyrics()}
-          fallback={<p class="pc-lyrics-state">No lyrics available for this track.</p>}
+          fallback={
+            <div class="pc-lyrics-state" role="status">
+              <p>
+                {p.lyricsServiceStatus() === 'unavailable'
+                  ? 'Couldn’t reach the lyrics engine.'
+                  : p.lyricsSource()
+                    ? 'This source has no match for this track.'
+                    : 'No lyrics found for this track.'}
+              </p>
+              <button class="vy-btn" onClick={() => p.chooseLyricsSource('')}>
+                {p.lyricsSource() ? 'Try automatic lookup' : 'Retry lyrics'}
+              </button>
+            </div>
+          }
         >
           {(data) => {
             const plain = () => (

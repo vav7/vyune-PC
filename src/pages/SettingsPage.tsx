@@ -101,18 +101,36 @@ export default function SettingsPage() {
             Save
           </button>
         </div>
+        {playerStore.localEngine() && !playerStore.lyricsOrigin() && (
+          <label class="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={playerStore.useEngine()}
+              onChange={(e) => playerStore.enableLocalEngine(e.currentTarget.checked)}
+            />
+            Use local lyrics engine
+          </label>
+        )}
         <p class="pc-release-meta">
-          Use your existing web server for its full provider registry. Only song metadata is sent. Leave
-          blank for native LRCLIB and NetEase.
+          An optional server takes priority over local lookup. Providers receive song metadata.
+          {playerStore.localEngine() && playerStore.useEngine()
+            ? ' Leave blank to use the installed lyrics engine.'
+            : ' Leave blank for LRCLIB and NetEase.'}
           <br />
           <span role="status">
             {playerStore.lyricsServiceStatus() === 'connected'
-              ? 'Service connected'
+              ? playerStore.lyricsOrigin()
+                ? 'Service connected'
+                : 'Local engine connected'
               : playerStore.lyricsServiceStatus() === 'unavailable'
-                ? 'Service unavailable. Check the address and server.'
+                ? playerStore.lyricsOrigin()
+                  ? 'Service unavailable. Check the address and server.'
+                  : 'Local engine unavailable. Retry the lookup.'
                 : playerStore.lyricsOrigin()
                   ? 'Service will be checked on the next track.'
-                  : 'Native sources only.'}
+                  : playerStore.localEngine() && playerStore.useEngine()
+                    ? 'Local engine installed.'
+                    : 'Native sources only.'}
           </span>
         </p>
       </section>

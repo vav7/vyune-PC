@@ -46,14 +46,14 @@ export function FullScreenPlayer() {
     () =>
       uiStore.fullscreen() &&
       view() === 'art' &&
-      p.lyricsOrigin() &&
       !appearance.still() &&
-      p.current()?.album
-        ? { origin: p.lyricsOrigin(), track: p.current()! }
+      !appearance.opaque() &&
+      p.current()?.title
+        ? p.current()!
         : false,
-    async ({ origin, track }) => {
+    async (track) => {
       try {
-        return { id: track.id, url: await api.getAlbumMotion(origin, track) };
+        return { id: track.id, url: await api.getAlbumMotion(track) };
       } catch {
         return null;
       }
@@ -230,7 +230,7 @@ export function FullScreenPlayer() {
                               <Check size={16} />
                             </Show>
                           </button>
-                          <Show when={!p.lyricsOrigin()}>
+                          <Show when={!p.extendedLyrics()}>
                             <small>
                               Connect your VyuneHD lyrics service in Settings for more sources.
                             </small>

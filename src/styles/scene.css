@@ -69,9 +69,9 @@ select {
 .vy-mesh-texture {
   position: absolute;
   inset: -5%;
+  background-color: #100e21;
   background-size: 100% 100%;
   background-position: center;
-  image-rendering: auto;
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-texture {
   inset: -10%;
@@ -84,16 +84,13 @@ select {
 .vy-mesh-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(140deg, #08090b70, #08090b9e 54%, #08090bca);
-}
-.vy-scene-ambient[data-release='true'] .vy-mesh-shade {
-  background: linear-gradient(160deg, #07080a65, #08090bb5 65%, #08090bce);
+  background: linear-gradient(165deg, #09081560, #06071383 58%, #0607128a);
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
-  background: linear-gradient(100deg, #08090b07 0%, #08090b12 36%, #08090b32 65%, #08090b68 100%);
+  background: linear-gradient(110deg, #0a07151f, #0807134d 58%, #08071277);
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-scope='library'] .vy-mesh-shade {
-  background: #ffffffd9;
+  background: #ffffffcc;
 }
 html[data-opaque] .vy-scene-ambient {
   display: none;
@@ -122,28 +119,4 @@ html[data-still] .vy-mesh-texture {
   .vy-mesh-field {
     animation: none !important;
   }
-}
-
-/* Low-frequency field is interpolated once, then softly optically diffused.
-   No random grain, overlay noise, pixelated sampling or per-frame canvas. */
-.vy-mesh-texture {
-  filter: blur(28px);
-  inset: -8%;
-}
-.vy-scene-ambient[data-scope='stage'] .vy-mesh-texture {
-  filter: blur(32px);
-}
-.vy-scene-ambient[data-scope='library']:not([data-artist='true']) .vy-mesh-shade {
-  background: linear-gradient(145deg, #08090b48, #08090b6b 53%, #08090ba9);
-}
-
-/* Cross-origin images can display even when canvas sampling is denied.
-   Diffuse the existing cover instead of returning a permanently grey field. */
-.pc-mesh-fallback-art {
-  position: absolute;
-  inset: -16%;
-  width: 132%;
-  height: 132%;
-  object-fit: cover;
-  filter: blur(85px) saturate(120%);
 }

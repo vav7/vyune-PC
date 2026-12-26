@@ -38,6 +38,16 @@ export function validatedLyricsOrigin(raw: string): string | null {
     return null;
   }
 }
+export function preferLyrics(next: LyricsPayload, current: LyricsPayload | null) {
+  if (!current) return true;
+  // A fragment can have word timestamps while covering only a single phrase.
+  if (next.synced && current.synced) {
+    if (next.lines.length <= 2 && current.lines.length >= 8) return false;
+    if (current.lines.length <= 2 && next.lines.length >= 8) return true;
+  }
+  return lyricQuality(next) > lyricQuality(current);
+}
+
 export function lyricQuality(p: LyricsPayload | null): number {
   if (!p) return 0;
   if (p.synced && p.lines.some((line) => line.words && line.words.length > 1)) return 4;

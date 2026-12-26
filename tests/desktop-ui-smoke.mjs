@@ -272,6 +272,8 @@ await page.addInitScript(
               albums,
               relatedArtists: [],
             };
+          case 'has_local_lyrics':
+            return sessionStorage.getItem('fixture-engine') === 'installed';
           case 'get_web_lyrics':
             return {
               primary: {
@@ -378,6 +380,12 @@ try {
   await check('Artwork derived idle scene', async () => {
     assert.ok((await page.locator('.vy-mesh-field').count()) <= 2);
     assert.equal(await page.locator('.vy-orb').count(), 0);
+    const background = await page
+      .locator('.vy-mesh-texture')
+      .last()
+      .evaluate((el) => getComputedStyle(el).backgroundImage);
+    assert.equal(background.match(/radial-gradient/g)?.length, 2);
+    assert.ok(!background.includes('url('));
   });
   await check('Settings and reduce transparency', async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -571,6 +579,28 @@ try {
     await page.goto(base + '/settings');
     await page.getByLabel('VyuneHD lyrics service').fill('');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
+  });
+  await check('Local engine without a server and native-only preference', async () => {
+    await page.evaluate(() => sessionStorage.setItem('fixture-engine', 'installed'));
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
+    await page.waitForFunction(() =>
+      window.__calls.some((x) => x.cmd === 'get_web_lyrics' && x.args.origin === ''),
+    );
+    await page.goto(base + '/settings');
+    await page.getByLabel('Use local lyrics engine').uncheck();
+    await page.goto(base + '/');
+    await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
+    await page.waitForFunction(() => window.__calls.some((x) => x.cmd === 'get_lyrics'));
+    await page.waitForTimeout(550);
+    assert.equal(
+      await page.evaluate(() => window.__calls.some((x) => x.cmd === 'get_web_lyrics')),
+      false,
+    );
+    await page.evaluate(() => {
+      sessionStorage.removeItem('fixture-engine');
+      localStorage.removeItem('vy-use-engine');
+    });
   });
   await check('Artist discography and album tracks', async () => {
     await page.goto(base + '/artist/UC-demo');

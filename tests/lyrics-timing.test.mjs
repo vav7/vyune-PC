@@ -75,3 +75,18 @@ test('artwork playlists reject encrypted segments and foreign initialization fil
   );
   assert.equal(validArtworkPlaylist(sample + 'https://example.com/clip.ts', base), false);
 });
+
+test('separate audio renditions never enter the artwork player', () => {
+  const base = 'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/master.m3u8';
+  const master = [
+    '#EXTM3U',
+    '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="stereo",URI="audio.m3u8"',
+    '#EXT-X-STREAM-INF:AUDIO="stereo",CODECS="hvc1.1,mp4a.40.2",RESOLUTION=1920x1080',
+    'art_video_hevc.m3u8',
+    '#EXT-X-STREAM-INF:AUDIO="stereo",CODECS="avc1.64001f,mp4a.40.2",RESOLUTION=1280x720',
+    'art_video_avc.m3u8',
+  ].join('\n');
+  assert.equal(selectSilentVariant(master, base), new URL('art_video_avc.m3u8', base).href);
+  assert.equal(selectSilentVariant(master.replace(',URI="audio.m3u8"', ''), base), null);
+  assert.equal(selectSilentVariant(master.replaceAll('_video_', '_audio_'), base), null);
+});

@@ -33,13 +33,13 @@ export const api = {
       id,
     }),
   getGenres: () => invoke<GenreCategory[]>('get_genres'),
+  hasLocalLyrics: () => invoke<boolean>('has_local_lyrics'),
   getLyrics: (title: string, artist: string, duration: number, provider?: string) =>
     invoke<LyricsPayload | null>('get_lyrics', { title, artist, duration, provider }),
-  getAlbumMotion: (origin: string, track: Track) =>
+  getAlbumMotion: (track: Track) =>
     invoke<string | null>('get_album_motion', {
-      origin,
       title: track.title,
-      artist: track.artists.join(', '),
+      artist: track.artists[0] ?? '',
       album: track.album ?? '',
     }),
   getWebLyrics: (origin: string, track: Track, provider?: string) =>

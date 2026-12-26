@@ -7,7 +7,8 @@ export function MotionArtwork(props: { url: string; poster?: string | null; clas
   const [ready, setReady] = createSignal(false);
   const [visible, setVisible] = createSignal(!document.hidden);
   const [reduce, setReduce] = createSignal(matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [failed, setFailed] = createSignal(false);
+  const [failedUrl, setFailedUrl] = createSignal('');
+  const failed = () => failedUrl() === props.url;
   const enabled = () => !reduce() && !appearance.still() && !appearance.opaque() && !failed();
   onMount(() => {
     const media = matchMedia('(prefers-reduced-motion: reduce)');
@@ -56,11 +57,10 @@ export function MotionArtwork(props: { url: string; poster?: string | null; clas
         const playlist = await res.text();
         if (!validArtworkPlaylist(playlist, variant)) throw Error('Unsupported artwork playlist');
         if (disposed) return;
-        if (video.canPlayType('application/vnd.apple.mpegurl')) video.src = variant;
-        else {
-          const { default: Hls } = await import('hls.js/light');
-          if (disposed) return;
-          if (!Hls.isSupported()) throw Error('Motion artwork unsupported');
+        // WebView2 can advertise native HLS yet stall on byte-range fMP4.
+        const { default: Hls } = await import('hls.js/light');
+        if (disposed) return;
+        if (Hls.isSupported()) {
           const hls = new Hls({
             enableWorker: true,
             maxBufferLength: 8,
@@ -69,16 +69,18 @@ export function MotionArtwork(props: { url: string; poster?: string | null; clas
           });
           destroy = () => hls.destroy();
           hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (data.fatal && !disposed) setFailed(true);
+            if (data.fatal && !disposed) setFailedUrl(props.url);
           });
           hls.attachMedia(video);
           hls.loadSource(variant);
-        }
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          video.src = variant;
+        } else throw Error('Motion artwork unsupported');
         if (disposed) return;
         video.muted = true;
         if (visible()) await video.play().catch(() => {});
       } catch {
-        if (!disposed && !controller.signal.aborted) setFailed(true);
+        if (!disposed && !controller.signal.aborted) setFailedUrl(props.url);
       }
     })();
     onCleanup(() => {
@@ -108,7 +110,7 @@ export function MotionArtwork(props: { url: string; poster?: string | null; clas
         preload="none"
         onPlaying={() => setReady(true)}
         onError={() => {
-          if (enabled()) setFailed(true);
+          if (enabled()) setFailedUrl(props.url);
         }}
       />
     </div>

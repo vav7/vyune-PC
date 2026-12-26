@@ -54,6 +54,7 @@ async fn metadata(
 
 #[tauri::command]
 pub async fn get_web_lyrics(
+    app: tauri::AppHandle,
     origin: String,
     title: String,
     artist: String,
@@ -62,37 +63,79 @@ pub async fn get_web_lyrics(
     video_id: Option<String>,
     provider: Option<String>,
 ) -> Result<Value, String> {
-    let url = service_url(&origin, "/api/lyrics")?;
-    metadata(
-        url,
-        &[
-            ("title", title),
-            ("artist", artist),
-            ("album", album),
-            ("duration", duration.to_string()),
-            ("videoId", video_id.unwrap_or_default()),
-            ("source", provider.unwrap_or_default()),
-        ],
-        12,
-        2_500_000,
-    )
-    .await
+    let query = [
+        ("title", title),
+        ("artist", artist),
+        ("album", album),
+        ("duration", duration.to_string()),
+        ("videoId", video_id.unwrap_or_default()),
+        ("source", provider.unwrap_or_default()),
+    ];
+    if origin.is_empty() {
+        return local_lookup(&app, &query).await;
+    }
+    metadata(service_url(&origin, "/api/lyrics")?, &query, 15, 2_500_000).await
+}
+
+fn local_engine(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    let file = app
+        .path()
+        .app_local_data_dir()
+        .ok()?
+        .join("lyrics-engine.exe");
+    file.is_file().then_some(file)
 }
 
 #[tauri::command]
-pub async fn get_album_motion(
-    origin: String,
-    title: String,
-    artist: String,
-    album: String,
-) -> Result<Option<String>, String> {
-    let url = service_url(&origin, "/api/apple/motion")?;
-    let result = metadata(
-        url,
-        &[("title", title), ("artist", artist), ("album", album)],
-        8,
-        500_000,
+pub fn has_local_lyrics(app: tauri::AppHandle) -> bool {
+    local_engine(&app).is_some()
+}
+
+async fn local_lookup(app: &tauri::AppHandle, query: &[(&str, String)]) -> Result<Value, String> {
+    use std::process::Stdio;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let file = local_engine(app).ok_or("Local lyrics engine unavailable")?;
+    let mut command = tokio::process::Command::new(file);
+    #[cfg(windows)]
+    command.creation_flags(0x08000000);
+    let input = serde_json::to_vec(
+        &query
+            .iter()
+            .cloned()
+            .collect::<std::collections::HashMap<_, _>>(),
     )
-    .await?;
-    Ok(result["url"].as_str().map(str::to_string))
+    .map_err(|e| e.to_string())?;
+    let run = async {
+        let mut child = command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let mut stdin = child.stdin.take().ok_or("Missing lyrics input")?;
+        stdin.write_all(&input).await.map_err(|e| e.to_string())?;
+        drop(stdin);
+        let mut bytes = Vec::new();
+        child
+            .stdout
+            .take()
+            .ok_or("Missing lyrics response")?
+            .take(2_500_001)
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > 2_500_000 || !child.wait().await.map_err(|e| e.to_string())?.success() {
+            return Err("Local lyrics lookup failed".into());
+        }
+        let output = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+        let (_, json) = output
+            .rsplit_once("\nVYUNE_RESULT=")
+            .ok_or("Invalid lyrics response")?;
+        serde_json::from_str(json).map_err(|e| e.to_string())
+    };
+    tokio::time::timeout(Duration::from_secs(16), run)
+        .await
+        .map_err(|_| "Lyrics lookup timed out")?
 }
