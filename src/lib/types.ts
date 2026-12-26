@@ -107,3 +107,9 @@ export interface GenreCategory {
   query: string;
   color: string;
 }
+
+export interface RichSuggestions {
+  queries: string[];
+  tracks: Track[];
+  cards: MediaCard[];
+}

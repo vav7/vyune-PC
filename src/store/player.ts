@@ -60,6 +60,26 @@ async function loadLyricsFor(track: Track) {
   }
 }
 
+let radioLoadedFor: string | null = null;
+
+async function extendWithRadio(track: Track) {
+  if (track.source !== 'yt' || radioLoadedFor === track.id) return;
+  radioLoadedFor = track.id;
+  try {
+    const recs = await api.getRadio(track.id);
+    if (!recs.length) return;
+    const existing = queue();
+    const seen = new Set(existing.map((t) => t.id));
+    const fresh = recs.filter((t) => !seen.has(t.id));
+    if (fresh.length) {
+      setQueue([...existing, ...fresh]);
+      prefetchTrack(fresh[0]);
+    }
+  } catch {
+    // non-fatal
+  }
+}
+
 async function playAt(newIndex: number, newQueue?: Track[]) {
   const q = newQueue ?? queue();
   if (newQueue) setQueue(newQueue);
@@ -77,10 +97,13 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
   try {
     await api.playTrack(track);
     void libraryStore.refreshHistory();
-    // Pre-resolve the next track in queue so track transitions are instantaneous
+    // Pre-resolve the next track in queue so transitions are instantaneous,
+    // and auto-fill YouTube Music Radio recommendations when the queue is short!
     const nextIdx = newIndex + 1;
-    if (nextIdx >= 0 && nextIdx < q.length) {
-      prefetchTrack(q[nextIdx]);
+    if (nextIdx >= 0 && nextIdx < queue().length) {
+      prefetchTrack(queue()[nextIdx]);
+    } else if (queue().length <= 2) {
+      void extendWithRadio(track);
     }
   } catch (err) {
     setStatus('error');

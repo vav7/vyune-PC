@@ -8,6 +8,7 @@ import type {
   LyricsPayload,
   PlaybackState,
   PlaylistDetail,
+  RichSuggestions,
   SearchResults,
   Track,
 } from './types';
@@ -15,7 +16,8 @@ import type {
 export const api = {
   getHomeFeed: () => invoke<HomeFeed>('get_home_feed'),
   searchAll: (query: string) => invoke<SearchResults>('search_all', { query }),
-  getSuggestions: (query: string) => invoke<string[]>('get_suggestions', { query }),
+  getSuggestions: (query: string) => invoke<RichSuggestions>('get_suggestions', { query }),
+  getRadio: (videoId: string) => invoke<Track[]>('get_radio', { videoId }),
   getAlbum: (id: string, title?: string, subtitle?: string) =>
     invoke<AlbumDetail>('get_album', { id, title, subtitle }),
   getPlaylist: (id: string, source?: string) =>

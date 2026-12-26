@@ -18,7 +18,7 @@ use crate::audio::AudioEngine;
 use crate::cache::CacheDb;
 use crate::models::{
     AlbumDetail, ArtistDetail, GenreCategory, HomeFeed, LyricsPayload, PlaybackState,
-    PlaylistDetail, SearchResults, Shelf, Track,
+    PlaylistDetail, RichSuggestions, SearchResults, Shelf, Track,
 };
 
 #[derive(Clone)]
@@ -233,25 +233,58 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
     Ok(res)
 }
 
+/// Helper that checks SQLite for persisted `visitorData` first (skips 5.9s cold fetch!).
+async fn ensure_visitor_data(db: &CacheDb, http: &Client) {
+    const VD_KEY: &str = "yt_visitor_data_v1";
+    if let Some(cached) = db.get_cached(VD_KEY) {
+        innertube::seed_visitor_data(cached).await;
+        return;
+    }
+    if let Some(fresh) = innertube::get_visitor_data(http).await {
+        db.set_cached(VD_KEY, &fresh, 20 * 3600);
+    }
+}
+
 #[tauri::command]
-async fn get_suggestions(state: State<'_, AppState>, query: String) -> Result<Vec<String>, String> {
+async fn get_suggestions(state: State<'_, AppState>, query: String) -> Result<RichSuggestions, String> {
     let q = query.trim().to_string();
     if q.is_empty() {
-        return Ok(vec![]);
+        return Ok(RichSuggestions {
+            queries: vec![],
+            tracks: vec![],
+            cards: vec![],
+        });
     }
-    let key = format!("sug_v2:{}", q.to_lowercase());
+    let key = format!("rsug_v1:{}", q.to_lowercase());
     if let Some(cached) = state.db.get_cached(&key) {
-        if let Ok(list) = serde_json::from_str::<Vec<String>>(&cached) {
-            return Ok(list);
+        if let Ok(payload) = serde_json::from_str::<RichSuggestions>(&cached) {
+            return Ok(payload);
         }
     }
-    let list = innertube::search_suggestions(&state.http, &q).await;
-    if !list.is_empty() {
-        if let Ok(json) = serde_json::to_string(&list) {
+    let payload = innertube::search_rich_suggestions(&state.http, &q).await;
+    if !payload.queries.is_empty() || !payload.tracks.is_empty() || !payload.cards.is_empty() {
+        if let Ok(json) = serde_json::to_string(&payload) {
             state.db.set_cached(&key, &json, 1800);
         }
     }
-    Ok(list)
+    Ok(payload)
+}
+
+#[tauri::command]
+async fn get_radio(state: State<'_, AppState>, video_id: String) -> Result<Vec<Track>, String> {
+    let key = format!("radio_v1:{video_id}");
+    if let Some(cached) = state.db.get_cached(&key) {
+        if let Ok(tracks) = serde_json::from_str::<Vec<Track>>(&cached) {
+            return Ok(tracks);
+        }
+    }
+    let tracks = innertube::get_radio_tracks(&state.http, &video_id, 25).await;
+    if !tracks.is_empty() {
+        if let Ok(json) = serde_json::to_string(&tracks) {
+            state.db.set_cached(&key, &json, 3600);
+        }
+    }
+    Ok(tracks)
 }
 
 #[tauri::command]
@@ -488,10 +521,11 @@ pub fn run() {
 
     tauri::Builder::default()
         .setup(move |app| {
-            // Pre-warm InnerTube visitorData + TLS connection pool in background on startup
+            // Pre-warm InnerTube visitorData from SQLite (0 ms!) or fetch once & persist for 20h
             let warm_http = http.clone();
+            let warm_db = Arc::clone(&db);
             tauri::async_runtime::spawn(async move {
-                let _ = innertube::get_visitor_data(&warm_http).await;
+                ensure_visitor_data(&warm_db, &warm_http).await;
             });
 
             let audio = AudioEngine::new(app.handle().clone(), http.clone());
@@ -524,6 +558,7 @@ pub fn run() {
             get_home_feed,
             search_all,
             get_suggestions,
+            get_radio,
             get_album,
             get_playlist,
             get_artist,

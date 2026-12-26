@@ -139,3 +139,11 @@ pub struct GenreCategory {
     pub query: String,
     pub color: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RichSuggestions {
+    pub queries: Vec<String>,
+    pub tracks: Vec<Track>,
+    pub cards: Vec<MediaCard>,
+}

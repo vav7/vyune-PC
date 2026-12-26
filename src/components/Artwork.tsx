@@ -1,6 +1,14 @@
 import { createSignal, Show } from 'solid-js';
 import { Disc3 } from 'lucide-solid';
 
+/** Right-size googleusercontent / ggpht artwork URLs to match rendered box size. */
+function sizedArtUrl(url: string, size?: number, priority?: boolean): string {
+  if (!url.includes('googleusercontent.com') && !url.includes('ggpht.com')) return url;
+  const target = priority ? 544 : size ? Math.min(544, Math.max(120, Math.round(size * 2))) : 544;
+  const base = url.split('=')[0].split('?')[0];
+  return `${base}=w${target}-h${target}-l90-rj`;
+}
+
 export function Artwork(props: {
   src?: string | null;
   alt: string;
@@ -9,6 +17,7 @@ export function Artwork(props: {
   priority?: boolean;
 }) {
   const [failed, setFailed] = createSignal(false);
+  const src = () => (props.src ? sizedArtUrl(props.src, props.size, props.priority) : null);
 
   return (
     <div
@@ -16,7 +25,7 @@ export function Artwork(props: {
       style={props.size ? { width: `${props.size}px`, height: `${props.size}px` } : undefined}
     >
       <Show
-        when={props.src && !failed()}
+        when={src() && !failed()}
         fallback={
           <div class="grid size-full place-items-center text-white/25">
             <Disc3 size={props.size ? Math.max(16, Math.round(props.size * 0.42)) : 28} />
@@ -24,7 +33,7 @@ export function Artwork(props: {
         }
       >
         <img
-          src={props.src!}
+          src={src()!}
           alt={props.alt}
           width={props.size}
           height={props.size}

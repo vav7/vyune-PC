@@ -6,7 +6,9 @@ use reqwest::Client;
 use serde_json::{json, Value};
 use tokio::sync::RwLock;
 
-use crate::models::{AlbumDetail, ArtistDetail, MediaCard, PlaylistDetail, Track};
+use crate::models::{
+    AlbumDetail, ArtistDetail, MediaCard, PlaylistDetail, RichSuggestions, Track,
+};
 
 const YTM_BASE: &str = "https://music.youtube.com/youtubei/v1";
 const YT_PLAYER_URL: &str = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
@@ -20,6 +22,12 @@ static VISITOR_DATA_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r#""VISITOR_DATA":"([^"]+)""#).expect("valid regex"));
 
 static VISITOR_CACHE: Lazy<RwLock<Option<(String, Instant)>>> = Lazy::new(|| RwLock::new(None));
+
+/// Seed cached `visitorData` from SQLite so startup skips the cold HTML fetch.
+pub async fn seed_visitor_data(vd: String) {
+    let mut g = VISITOR_CACHE.write().await;
+    *g = Some((vd, Instant::now()));
+}
 
 /// Fetch and cache YouTube Music `visitorData` (valid for hours; required so `VISIONOS` streams never 403).
 pub async fn get_visitor_data(client: &Client) -> Option<String> {
@@ -338,7 +346,7 @@ fn parse_track_item(item: &Value, fallback_album: Option<&str>, fallback_album_i
         }
     }
 
-    let thumb = pick_thumb(item, 544).or_else(|| fallback_thumb.map(|s| s.to_string()));
+    let thumb = pick_thumb(item, 226).or_else(|| fallback_thumb.map(|s| s.to_string()));
 
     Some(Track {
         id: video_id,
@@ -376,7 +384,7 @@ fn parse_card_from_list_item(item: &Value, kind: &str) -> Option<MediaCard> {
         id: bid.to_string(),
         title,
         subtitle,
-        thumb: pick_thumb(item, 544),
+        thumb: pick_thumb(item, 360),
         source: "yt".to_string(),
     })
 }
@@ -411,7 +419,7 @@ fn parse_card_from_two_row(item: &Value, fallback_kind: &str) -> Option<MediaCar
         id: bid.to_string(),
         title,
         subtitle,
-        thumb: pick_thumb(item, 544),
+        thumb: pick_thumb(item, 360),
         source: "yt".to_string(),
     })
 }
@@ -426,33 +434,162 @@ fn first_search_shelf(val: &Value) -> Option<&Vec<Value>> {
     None
 }
 
-/// Fast direct YouTube Music InnerTube search suggestions (<120ms).
-pub async fn search_suggestions(client: &Client, query: &str) -> Vec<String> {
+/// Fast direct YouTube Music InnerTube rich search suggestions:
+/// returns BOTH text autocomplete queries AND instant playable songs/artists/albums in ONE call!
+pub async fn search_rich_suggestions(client: &Client, query: &str) -> RichSuggestions {
     let q = query.trim();
     if q.is_empty() {
-        return vec![];
+        return RichSuggestions {
+            queries: vec![],
+            tracks: vec![],
+            cards: vec![],
+        };
     }
     let body = json!({
         "context": ytm_context(),
         "input": q
     });
-    let Some(val) = post_ytm(client, "music/get_search_suggestions", body, 4).await else {
-        return vec![];
+    let Some(val) = post_ytm(client, "music/get_search_suggestions", body, 6).await else {
+        return RichSuggestions {
+            queries: vec![],
+            tracks: vec![],
+            cards: vec![],
+        };
     };
 
-    let mut out = Vec::new();
+    let mut queries = Vec::new();
+    let mut tracks = Vec::new();
+    let mut cards = Vec::new();
+
     if let Some(sections) = val["contents"].as_array() {
         for sec in sections {
             if let Some(items) = sec["searchSuggestionsSectionRenderer"]["contents"].as_array() {
                 for item in items {
-                    let text = runs_text(&item["searchSuggestionRenderer"]["suggestion"]);
-                    if !text.is_empty() && !out.contains(&text) {
-                        out.push(text);
+                    if let Some(sr) = item.get("searchSuggestionRenderer") {
+                        let text = runs_text(&sr["suggestion"]);
+                        if !text.is_empty() && !queries.contains(&text) && queries.len() < 6 {
+                            queries.push(text);
+                        }
+                        continue;
                     }
-                    if out.len() >= 8 {
-                        return out;
+                    if let Some(mr) = item.get("musicResponsiveListItemRenderer") {
+                        // Distinguish playable songs (have videoId) from artist/album/playlist cards (have browseId)
+                        if mr["playlistItemData"]["videoId"].as_str().is_some() {
+                            if let Some(t) = parse_track_item(mr, None, None, None) {
+                                tracks.push(t);
+                            }
+                        } else if let Some(bid) = mr["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str() {
+                            let kind = if bid.starts_with("UC") {
+                                "artist"
+                            } else if bid.starts_with("MPREb_") || bid.starts_with("OLAK5uy_") {
+                                "album"
+                            } else {
+                                "playlist"
+                            };
+                            if let Some(c) = parse_card_from_list_item(mr, kind) {
+                                cards.push(c);
+                            }
+                        }
                     }
                 }
+            }
+        }
+    }
+
+    RichSuggestions {
+        queries,
+        tracks,
+        cards,
+    }
+}
+
+/// YouTube Music Up-Next / Radio recommendations (`/youtubei/v1/next`, `RDAMVM{videoId}`).
+pub async fn get_radio_tracks(client: &Client, video_id: &str, limit: usize) -> Vec<Track> {
+    let body = json!({
+        "context": ytm_context(),
+        "videoId": video_id,
+        "playlistId": format!("RDAMVM{video_id}"),
+        "isAudioOnly": true
+    });
+    let Some(val) = post_ytm(client, "next", body, 8).await else {
+        return vec![];
+    };
+
+    let mut out = Vec::new();
+    let contents = &val["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["musicQueueRenderer"]["content"]["playlistPanelRenderer"]["contents"];
+    if let Some(arr) = contents.as_array() {
+        for item in arr {
+            let p = &item["playlistPanelVideoRenderer"];
+            if p.is_null() {
+                continue;
+            }
+            let Some(vid) = p["videoId"].as_str() else {
+                continue;
+            };
+            if vid == video_id {
+                continue;
+            }
+            let title = runs_text(&p["title"]);
+            if title.is_empty() {
+                continue;
+            }
+
+            let mut artists = Vec::new();
+            let mut artist_ids = Vec::new();
+            let mut album: Option<String> = None;
+            let mut album_id: Option<String> = None;
+
+            if let Some(runs) = p["longBylineText"]["runs"].as_array() {
+                for r in runs {
+                    let txt = r["text"].as_str().unwrap_or("").trim();
+                    if is_separator(txt) || is_meta_word(txt) {
+                        continue;
+                    }
+                    if let Some(bid) = r["navigationEndpoint"]["browseEndpoint"]["browseId"].as_str() {
+                        if bid.starts_with("UC") {
+                            artists.push(txt.to_string());
+                            artist_ids.push(bid.to_string());
+                            continue;
+                        }
+                        if bid.starts_with("MPREb_") || bid.starts_with("OLAK5uy_") {
+                            album = Some(txt.to_string());
+                            album_id = Some(bid.to_string());
+                            continue;
+                        }
+                    }
+                    if artists.is_empty() && !txt.is_empty() {
+                        artists.push(txt.to_string());
+                        artist_ids.push(String::new());
+                    }
+                }
+            }
+
+            let duration = parse_duration_text(&runs_text(&p["lengthText"]));
+            let thumb = p["thumbnail"]["thumbnails"]
+                .as_array()
+                .and_then(|t| t.iter().max_by_key(|x| x["width"].as_u64().unwrap_or(0)))
+                .and_then(|x| x["url"].as_str())
+                .map(|u| hi_res_art(u, 226));
+
+            out.push(Track {
+                id: vid.to_string(),
+                source: "yt".to_string(),
+                title,
+                artists,
+                artist_ids,
+                album,
+                album_id,
+                duration,
+                thumb,
+                explicit: false,
+                year: None,
+                play_count: 0,
+                stream_url: None,
+                bitrate_kbps: Some(128),
+                is_video: false,
+            });
+            if out.len() >= limit {
+                break;
             }
         }
     }
