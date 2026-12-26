@@ -1,0 +1,29 @@
+{
+  "name": "vyune-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "VYUNE — Native Tauri v2 + SolidJS + Rust music player",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@solidjs/router": "^0.15.3",
+    "@tanstack/solid-virtual": "^3.13.6",
+    "@tauri-apps/api": "^2.4.0",
+    "lucide-solid": "^0.487.0",
+    "solid-js": "^1.9.5"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@tauri-apps/cli": "^2.4.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0",
+    "vite-plugin-solid": "^2.11.2"
+  }
+}

@@ -1,0 +1,66 @@
+:root {
+  color-scheme: dark;
+
+  /* ---- Typography (Vyune exact stack) ---- */
+  --font-display: 'SF Pro Display', 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --font-family: 'SF Pro Display', 'Inter Variable', system-ui, -apple-system, sans-serif;
+
+  /* ---- Layout ---- */
+  --sidebar-w: 256px;
+  --panel-w: 310px;
+  --pill-h: 60px;
+  --pill-bottom: 16px;
+  --titlebar-h: 34px;
+  --gutter: 24px;
+
+  /* ---- Radii ---- */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 10px;
+  --r-pill: 9999px;
+
+  /* ---- Neutral dark Liquid Glass palette (zero blue cast) ---- */
+  --page-bg: transparent;
+  --surface-0: #080808;
+  --surface-1: #0e0e0e;
+  --surface-2: #141414;
+  --surface-3: #1c1c1e;
+
+  --text-primary: rgba(255, 255, 255, 0.92);
+  --text-secondary: rgba(255, 255, 255, 0.64);
+  --text-tertiary: rgba(255, 255, 255, 0.40);
+
+  --key: #c11b2e;
+  --key-rgb: 193, 27, 46;
+  --key-hover: #d12034;
+
+  --divider: rgba(255, 255, 255, 0.08);
+  --fill-1: rgba(255, 255, 255, 0.06);
+  --fill-2: rgba(255, 255, 255, 0.11);
+  --fill-3: rgba(255, 255, 255, 0.16);
+
+  /* ---- Liquid Glass optics ---- */
+  --glass-thick: rgba(14, 14, 14, 0.56);
+  --glass-regular: rgba(18, 18, 18, 0.48);
+  --glass-thin: rgba(255, 255, 255, 0.09);
+  --glass-rim: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.50) 0%,
+    rgba(255, 255, 255, 0.16) 24%,
+    rgba(255, 255, 255, 0.06) 50%,
+    rgba(255, 255, 255, 0.16) 76%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  --glass-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.28),
+    0 18px 44px -14px rgba(0, 0, 0, 0.60);
+
+  /* ---- Ambient glow color (set dynamically from active album art) ---- */
+  --ambient-r: 193;
+  --ambient-g: 27;
+  --ambient-b: 46;
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-panel: cubic-bezier(0.32, 0.72, 0, 1);
+}

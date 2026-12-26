@@ -1,0 +1,362 @@
+@import "tailwindcss";
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body, #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  input, textarea {
+    user-select: text;
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgba(var(--key-rgb), 0.95);
+    outline-offset: 2px;
+  }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    color: inherit;
+    background: transparent;
+    border: 0;
+  }
+
+  button:disabled {
+    cursor: default;
+    opacity: 0.38;
+  }
+}
+
+/* ---- Native desktop shell grid ---- */
+.vy-frame {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0px;
+  gap: 8px;
+  padding: 8px;
+  transition: grid-template-columns 0.28s var(--ease-panel);
+}
+
+.vy-frame[data-panel='open'] {
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--panel-w);
+}
+
+.vy-frame[data-sidebar='hidden'] {
+  grid-template-columns: 0px minmax(0, 1fr) 0px;
+}
+
+.vy-frame[data-sidebar='hidden'][data-panel='open'] {
+  grid-template-columns: 0px minmax(0, 1fr) var(--panel-w);
+}
+
+/* ---- GPU-composited Liquid Glass panes (isolated — zero global reflow) ---- */
+.vy-pane {
+  position: relative;
+  isolation: isolate;
+  contain: layout style paint;
+  border-radius: var(--r-xl);
+  background: var(--glass-thick);
+  backdrop-filter: blur(26px) saturate(1.7);
+  -webkit-backdrop-filter: blur(26px) saturate(1.7);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.vy-main-pane {
+  position: relative;
+  isolation: isolate;
+  contain: layout style paint;
+  border-radius: var(--r-xl);
+  background: rgba(10, 10, 10, 0.50);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 24px 60px -18px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.vy-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+
+.vy-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- Floating Liquid Glass player pill with 45° rim light ---- */
+.vy-pill {
+  position: relative;
+  isolation: isolate;
+  contain: layout style paint;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.02) 46%, rgba(0, 0, 0, 0.12) 100%),
+    rgba(16, 16, 18, 0.62);
+  backdrop-filter: blur(28px) saturate(1.85);
+  -webkit-backdrop-filter: blur(28px) saturate(1.85);
+  border-radius: var(--r-pill);
+  box-shadow:
+    0 14px 38px -8px rgba(0, 0, 0, 0.58),
+    0 4px 12px -2px rgba(0, 0, 0, 0.30),
+    inset 0 1px 0 rgba(255, 255, 255, 0.30),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.12);
+}
+
+.vy-pill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 0.75px;
+  pointer-events: none;
+  background: var(--glass-rim);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* ---- Ambient glow wash (pure radial gradients — zero per-frame filter blur!) ---- */
+.vy-ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 52% at 18% 12%, rgba(var(--ambient-r), var(--ambient-g), var(--ambient-b), 0.36) 0%, transparent 72%),
+    radial-gradient(56% 52% at 86% 78%, rgba(var(--ambient-r), var(--ambient-g), var(--ambient-b), 0.22) 0%, transparent 72%),
+    linear-gradient(180deg, rgba(10, 10, 12, 0.78) 0%, rgba(7, 7, 9, 0.90) 100%);
+  transition: background 1.1s ease-out;
+}
+
+/* ---- Buttons (natural press feedback + spring settle) ---- */
+.vy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 20px;
+  border-radius: var(--r-md);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  background: var(--fill-2);
+  color: var(--text-primary);
+  transition: background-color 140ms ease, scale 160ms ease-out, filter 140ms ease;
+  transition-timing-function: ease, linear(0, 0.45 15%, 1.08 35%, 0.97 55%, 1.01 75%, 1), ease;
+}
+
+.vy-btn:hover:enabled {
+  background: var(--fill-3);
+}
+
+.vy-btn:active:enabled {
+  scale: 0.95;
+  transition-duration: 90ms;
+}
+
+.vy-btn-primary {
+  background: var(--key);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 24px -10px rgba(var(--key-rgb), 0.85);
+}
+
+.vy-btn-primary:hover:enabled {
+  background: var(--key-hover);
+  filter: brightness(1.06);
+}
+
+.vy-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  color: var(--text-secondary);
+  transition: background-color 140ms ease, color 140ms ease, scale 180ms ease-out;
+}
+
+.vy-icon-btn:hover:enabled {
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+}
+
+.vy-icon-btn:active:enabled {
+  scale: 0.88;
+}
+
+.vy-icon-btn[aria-pressed='true'] {
+  color: var(--key-hover);
+  background: rgba(var(--key-rgb), 0.18);
+}
+
+/* ---- Performance: isolate off-screen rows & shelves ---- */
+.vy-track-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+  contain: layout style;
+}
+
+.vy-shelf-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  padding-bottom: 6px;
+}
+
+.vy-shelf-row::-webkit-scrollbar {
+  display: none;
+}
+
+.vy-shelf-row > * {
+  scroll-snap-align: start;
+  flex: none;
+}
+
+/* ---- Native <dialog> command palette ---- */
+dialog.vy-palette {
+  margin: 12vh auto auto;
+  padding: 0;
+  width: min(560px, calc(100vw - 32px));
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(18, 18, 20, 0.90);
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  color: var(--text-primary);
+  box-shadow: 0 28px 80px -12px rgba(0, 0, 0, 0.82);
+  overflow: hidden;
+}
+
+dialog.vy-palette:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.vy-palette::backdrop {
+  background: rgba(0, 0, 0, 0.52);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.vy-palette[open] {
+  animation: vy-pop-in 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.vy-palette[open] {
+    animation: vy-pop-in 240ms linear(0, 0.45 15%, 1.04 40%, 0.99 68%, 1) both;
+  }
+}
+
+@keyframes vy-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+    translate: 0 -8px;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+/* ---- Card hover play platter (visible on hover, focus-within, and touch) ---- */
+.vy-card-platter {
+  opacity: 0;
+  scale: 0.72;
+  translate: 0 6px;
+  transition: opacity 180ms ease, scale 260ms ease-out, translate 260ms ease-out;
+  transition-timing-function: ease, linear(0, 0.5 18%, 1.12 42%, 0.97 70%, 1), ease-out;
+}
+
+.vy-card:hover .vy-card-platter,
+.vy-card:focus-within .vy-card-platter {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+}
+
+@media (hover: none) {
+  .vy-card-platter {
+    opacity: 1;
+    scale: 1;
+    translate: 0 0;
+  }
+}
+
+/* ---- Titlebar drag region ---- */
+[data-tauri-drag-region] {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ---- Toast ---- */
+.vy-toast {
+  position: fixed;
+  top: 46px;
+  left: 50%;
+  translate: -50% -10px;
+  z-index: 9999;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  background: rgba(24, 24, 26, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 180ms ease, translate 220ms var(--ease-glide);
+}
+
+.vy-toast[data-show='true'] {
+  opacity: 1;
+  translate: -50% 0;
+}
+
+/* ---- Synced Lyrics ---- */
+.vy-lyric-line {
+  transition: color 240ms ease, opacity 240ms ease, scale 280ms var(--ease-glide);
+  transform-origin: left center;
+}
+
+/* ---- Respect reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,117 @@
+import { onCleanup, onMount, Show } from 'solid-js';
+import { Route, Router, type RouteSectionProps } from '@solidjs/router';
+import { PanelLeft } from 'lucide-solid';
+import { AppBackground } from '@/components/AppBackground';
+import { CommandPalette } from '@/components/CommandPalette';
+import { WindowControls } from '@/components/WindowControls';
+import { FullScreenPlayer } from '@/shell/FullScreenPlayer';
+import { PlayerBar } from '@/shell/PlayerBar';
+import { SidePanel } from '@/shell/SidePanel';
+import { Sidebar } from '@/shell/Sidebar';
+import { libraryStore } from '@/store/library';
+import { playerStore } from '@/store/player';
+import { uiStore } from '@/store/ui';
+
+import HomePage from '@/pages/HomePage';
+import SearchPage from '@/pages/SearchPage';
+import BrowsePage from '@/pages/BrowsePage';
+import FavoritesPage from '@/pages/FavoritesPage';
+import QueuePage from '@/pages/QueuePage';
+import AlbumPage from '@/pages/AlbumPage';
+import ArtistPage from '@/pages/ArtistPage';
+import PlaylistPage from '@/pages/PlaylistPage';
+
+function Shell(props: RouteSectionProps) {
+  onMount(() => {
+    playerStore.initListeners();
+    void libraryStore.load();
+
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+      if (typing) return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        void playerStore.toggle();
+      } else if (e.key === 'ArrowRight') {
+        void playerStore.seek(playerStore.positionSec() + 5);
+      } else if (e.key === 'ArrowLeft') {
+        void playerStore.seek(Math.max(0, playerStore.positionSec() - 5));
+      } else if (e.key.toLowerCase() === 'f') {
+        if (playerStore.current()) uiStore.toggleFullscreen();
+      } else if (e.key === 'Escape' && uiStore.fullscreen()) {
+        uiStore.setFullscreen(false);
+      } else if (e.key.toLowerCase() === 'm') {
+        void playerStore.toggleMute();
+      }
+    };
+
+    window.addEventListener('keydown', onKey);
+    onCleanup(() => window.removeEventListener('keydown', onKey));
+  });
+
+  return (
+    <>
+      <AppBackground />
+      <div
+        class="vy-frame"
+        data-panel={uiStore.sidePanel() ? 'open' : 'closed'}
+        data-sidebar={uiStore.sidebarHidden() ? 'hidden' : 'shown'}
+      >
+        {/* Left glass sidebar */}
+        <div class="min-h-0 overflow-hidden">
+          <Show when={!uiStore.sidebarHidden()}>
+            <Sidebar />
+          </Show>
+        </div>
+
+        {/* Center main scrolling pane */}
+        <div class="vy-main-pane flex h-full min-h-0 flex-col">
+          {/* Custom frameless window titlebar */}
+          <div data-tauri-drag-region class="flex h-[38px] shrink-0 items-center justify-between px-3">
+            <button
+              type="button"
+              aria-label={uiStore.sidebarHidden() ? 'Show sidebar' : 'Hide sidebar'}
+              onClick={() => uiStore.toggleSidebar()}
+              class="no-drag vy-icon-btn !h-7 !w-7"
+            >
+              <PanelLeft size={15} />
+            </button>
+            <WindowControls />
+          </div>
+          <main class="vy-scroll min-h-0 flex-1">{props.children}</main>
+        </div>
+
+        {/* Right optional docked Lyrics / Up Next panel */}
+        <div class="min-h-0 overflow-hidden">
+          <SidePanel />
+        </div>
+      </div>
+
+      <Show when={!uiStore.fullscreen()}>
+        <PlayerBar />
+      </Show>
+      <FullScreenPlayer />
+      <CommandPalette />
+      <div class="vy-toast" data-show={uiStore.toast() ? 'true' : 'false'} role="status" aria-live="polite">
+        {uiStore.toast() ?? ''}
+      </div>
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <Router root={Shell}>
+      <Route path="/" component={HomePage} />
+      <Route path="/search" component={SearchPage} />
+      <Route path="/browse" component={BrowsePage} />
+      <Route path="/favorites" component={FavoritesPage} />
+      <Route path="/queue" component={QueuePage} />
+      <Route path="/album/:id" component={AlbumPage} />
+      <Route path="/artist/:id" component={ArtistPage} />
+      <Route path="/playlist/:id" component={PlaylistPage} />
+    </Router>
+  );
+}
