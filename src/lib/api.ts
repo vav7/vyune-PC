@@ -25,6 +25,7 @@ export const api = {
   getLyrics: (title: string, artist: string, duration: number) =>
     invoke<LyricsPayload | null>('get_lyrics', { title, artist, duration }),
 
+  prefetchTrack: (track: Track) => invoke<void>('prefetch_track', { track }),
   playTrack: (track: Track) => invoke<void>('play_track', { track }),
   pause: () => invoke<void>('audio_pause'),
   resume: () => invoke<void>('audio_resume'),

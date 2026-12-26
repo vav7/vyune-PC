@@ -33,11 +33,24 @@ export function TrackRow(props: {
     return `/artist/search?name=${encodeURIComponent(artist)}`;
   };
 
+  let hoverTimer: number | undefined;
+
+  const onHoverStart = () => {
+    window.clearTimeout(hoverTimer);
+    hoverTimer = window.setTimeout(() => playerStore.prefetchTrack(props.track), 70);
+  };
+
+  const onHoverEnd = () => {
+    window.clearTimeout(hoverTimer);
+  };
+
   return (
     <div
-      class={`vy-track-row group grid h-14 items-center gap-3 rounded-[8px] px-2.5 transition-colors hover:bg-white/[0.07] ${
+      onPointerEnter={onHoverStart}
+      onPointerLeave={onHoverEnd}
+      class={`vy-track-row group grid h-[58px] items-center gap-3.5 rounded-[10px] px-3 transition-colors duration-150 hover:bg-white/[0.075] ${
         props.showAlbum ? 'grid-cols-[auto_minmax(0,1.4fr)_minmax(0,1fr)_auto_auto_44px]' : 'grid-cols-[auto_minmax(0,1fr)_auto_auto_44px]'
-      } ${isActive() ? 'bg-white/[0.08]' : ''}`}
+      } ${isActive() ? 'bg-white/[0.09]' : ''}`}
     >
       <button
         type="button"

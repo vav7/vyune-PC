@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use futures_util::StreamExt;
 use reqwest::Client;
-use rtrb::RingBuffer;
+use rtrb::{Producer, RingBuffer};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error as SymphoniaError;
@@ -20,7 +20,9 @@ use tauri::{AppHandle, Emitter};
 
 use crate::models::PlaybackState;
 
-const INITIAL_PREBUFFER_BYTES: usize = 64 * 1024;
+// 32 KB prebuffer starts playback almost immediately while remaining chunks stream ahead
+const INITIAL_PREBUFFER_BYTES: usize = 32 * 1024;
+const GOOG_CHUNK_SIZE: u64 = 512 * 1024;
 
 struct SharedBuffer {
     data: Vec<u8>,
@@ -36,11 +38,12 @@ struct SharedStream {
 }
 
 impl SharedStream {
-    fn new() -> Arc<Self> {
+    fn new(total_len: Option<u64>) -> Arc<Self> {
+        let cap = total_len.map(|n| n.min(256 * 1024) as usize).unwrap_or(256 * 1024);
         Arc::new(Self {
             inner: Mutex::new(SharedBuffer {
-                data: Vec::with_capacity(512 * 1024),
-                total_len: None,
+                data: Vec::with_capacity(cap),
+                total_len,
                 finished: false,
                 failed: None,
                 aborted: false,
@@ -61,7 +64,7 @@ impl SharedStream {
         while g.data.len() < target && !g.finished && !g.aborted && g.failed.is_none() {
             let (ng, _) = self
                 .cvar
-                .wait_timeout(g, Duration::from_millis(250))
+                .wait_timeout(g, Duration::from_millis(120))
                 .map_err(|_| "wait error".to_string())?;
             g = ng;
         }
@@ -109,7 +112,7 @@ impl Read for StreamReader {
             let (ng, _) = self
                 .shared
                 .cvar
-                .wait_timeout(g, Duration::from_millis(250))
+                .wait_timeout(g, Duration::from_millis(120))
                 .map_err(|_| io::Error::new(io::ErrorKind::Other, "wait error"))?;
             g = ng;
         }
@@ -144,8 +147,19 @@ impl MediaSource for StreamReader {
 
     fn byte_len(&self) -> Option<u64> {
         let g = self.shared.inner.lock().ok()?;
-        g.total_len.or_else(|| if g.finished { Some(g.data.len() as u64) } else { None })
+        g.total_len
+            .or_else(|| if g.finished { Some(g.data.len() as u64) } else { None })
     }
+}
+
+struct DecodeJob {
+    track_id: String,
+    url: String,
+    duration_hint: f64,
+    shared: Arc<SharedStream>,
+    stop_flag: Arc<AtomicBool>,
+    seek_req_ms: Arc<AtomicU64>,
+    position_ms: Arc<AtomicU64>,
 }
 
 enum ControlMsg {
@@ -162,19 +176,17 @@ enum ControlMsg {
     Stop,
 }
 
-struct ActiveSession {
+struct ActiveHandle {
     track_id: String,
     duration_sec: f64,
     shared: Arc<SharedStream>,
     stop_flag: Arc<AtomicBool>,
-    seek_req_ms: Arc<AtomicU64>, // u64::MAX = none
+    seek_req_ms: Arc<AtomicU64>,
     position_ms: Arc<AtomicU64>,
-    paused: Arc<AtomicBool>,
-    clear_ring: Arc<AtomicBool>,
 }
 
-impl ActiveSession {
-    fn stop(&self) {
+impl ActiveHandle {
+    fn cancel(&self) {
         self.stop_flag.store(true, Ordering::SeqCst);
         self.shared.abort();
     }
@@ -278,6 +290,299 @@ fn emit_state(app: &AppHandle, state: &Arc<Mutex<PlaybackState>>) {
     }
 }
 
+fn spawn_downloader(
+    client: Client,
+    url: String,
+    user_agent: String,
+    content_length: Option<u64>,
+    shared: Arc<SharedStream>,
+    stop_flag: Arc<AtomicBool>,
+) {
+    let is_googlevideo = url.contains("googlevideo.com");
+    tauri::async_runtime::spawn(async move {
+        if is_googlevideo {
+            let mut offset: u64 = 0;
+            let mut total_opt: Option<u64> = content_length;
+
+            while !stop_flag.load(Ordering::Relaxed) {
+                let end = match total_opt {
+                    Some(total) if offset >= total => break,
+                    Some(total) => (offset + GOOG_CHUNK_SIZE - 1).min(total - 1),
+                    None => offset + GOOG_CHUNK_SIZE - 1,
+                };
+
+                let res = client
+                    .get(&url)
+                    .header("User-Agent", &user_agent)
+                    .header("Range", format!("bytes={offset}-{end}"))
+                    .timeout(Duration::from_secs(20))
+                    .send()
+                    .await;
+
+                let resp = match res {
+                    Ok(r) if r.status().is_success() || r.status().as_u16() == 206 => r,
+                    Ok(r) => {
+                        if let Ok(mut g) = shared.inner.lock() {
+                            if g.data.is_empty() {
+                                g.failed = Some(format!("HTTP {}", r.status()));
+                            }
+                            g.finished = true;
+                            shared.cvar.notify_all();
+                        }
+                        return;
+                    }
+                    Err(e) => {
+                        if let Ok(mut g) = shared.inner.lock() {
+                            if g.data.is_empty() {
+                                g.failed = Some(e.to_string());
+                            }
+                            g.finished = true;
+                            shared.cvar.notify_all();
+                        }
+                        return;
+                    }
+                };
+
+                if total_opt.is_none() {
+                    if let Some(cr) = resp
+                        .headers()
+                        .get("content-range")
+                        .and_then(|v| v.to_str().ok())
+                    {
+                        if let Some(tot) = cr
+                            .rsplit('/')
+                            .next()
+                            .and_then(|s| s.trim().parse::<u64>().ok())
+                        {
+                            total_opt = Some(tot);
+                            if let Ok(mut g) = shared.inner.lock() {
+                                g.total_len = Some(tot);
+                                g.data.reserve(tot.min(18 * 1024 * 1024) as usize);
+                            }
+                        }
+                    }
+                }
+
+                let mut got_any = false;
+                let mut stream = resp.bytes_stream();
+                while let Some(chunk) = stream.next().await {
+                    if stop_flag.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    match chunk {
+                        Ok(bytes) if !bytes.is_empty() => {
+                            got_any = true;
+                            offset += bytes.len() as u64;
+                            if let Ok(mut g) = shared.inner.lock() {
+                                if g.aborted {
+                                    return;
+                                }
+                                g.data.extend_from_slice(&bytes);
+                                shared.cvar.notify_all();
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            if let Ok(mut g) = shared.inner.lock() {
+                                if g.data.is_empty() {
+                                    g.failed = Some(e.to_string());
+                                }
+                                g.finished = true;
+                                shared.cvar.notify_all();
+                            }
+                            return;
+                        }
+                    }
+                }
+
+                if !got_any {
+                    break;
+                }
+                if let Some(total) = total_opt {
+                    if offset >= total {
+                        break;
+                    }
+                }
+            }
+
+            if let Ok(mut g) = shared.inner.lock() {
+                g.finished = true;
+                shared.cvar.notify_all();
+            }
+            return;
+        }
+
+        // Standard progressive HTTP stream (JioSaavn 320 kbps AAC / Akamai CDN)
+        let res = client
+            .get(&url)
+            .header("User-Agent", &user_agent)
+            .timeout(Duration::from_secs(120))
+            .send()
+            .await;
+
+        let resp = match res {
+            Ok(r) if r.status().is_success() => r,
+            Ok(r) => {
+                if let Ok(mut g) = shared.inner.lock() {
+                    g.failed = Some(format!("HTTP {}", r.status()));
+                    shared.cvar.notify_all();
+                }
+                return;
+            }
+            Err(e) => {
+                if let Ok(mut g) = shared.inner.lock() {
+                    g.failed = Some(e.to_string());
+                    shared.cvar.notify_all();
+                }
+                return;
+            }
+        };
+
+        if let Some(len) = resp.content_length() {
+            if let Ok(mut g) = shared.inner.lock() {
+                g.total_len = Some(len);
+                g.data.reserve(len.min(18 * 1024 * 1024) as usize);
+            }
+        }
+
+        let mut stream = resp.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            if stop_flag.load(Ordering::Relaxed) {
+                break;
+            }
+            match chunk {
+                Ok(bytes) => {
+                    if let Ok(mut g) = shared.inner.lock() {
+                        if g.aborted {
+                            break;
+                        }
+                        g.data.extend_from_slice(&bytes);
+                        shared.cvar.notify_all();
+                    }
+                }
+                Err(e) => {
+                    if let Ok(mut g) = shared.inner.lock() {
+                        g.failed = Some(e.to_string());
+                        shared.cvar.notify_all();
+                    }
+                    return;
+                }
+            }
+        }
+        if let Ok(mut g) = shared.inner.lock() {
+            g.finished = true;
+            shared.cvar.notify_all();
+        }
+    });
+}
+
+fn open_warm_output(
+    volume_bits: Arc<AtomicU32>,
+    paused: Arc<AtomicBool>,
+    clear_ring: Arc<AtomicBool>,
+    played_frames: Arc<AtomicU64>,
+) -> Option<(cpal::Stream, Producer<f32>, u32, usize)> {
+    let host = cpal::default_host();
+    let device = host.default_output_device()?;
+    let default_cfg = device.default_output_config().ok()?;
+    let dst_rate = default_cfg.sample_rate().0;
+    let dst_channels = default_cfg.channels() as usize;
+    let sample_format = default_cfg.sample_format();
+    let stream_cfg: cpal::StreamConfig = default_cfg.into();
+
+    let ring_capacity = (dst_rate as usize) * 2 * 2;
+    let (producer, mut consumer) = RingBuffer::<f32>::new(ring_capacity);
+
+    let stream = match sample_format {
+        cpal::SampleFormat::F32 => device.build_output_stream(
+            &stream_cfg,
+            move |data: &mut [f32], _| {
+                if clear_ring.swap(false, Ordering::AcqRel) {
+                    while consumer.pop().is_ok() {}
+                }
+                if paused.load(Ordering::Relaxed) {
+                    data.fill(0.0);
+                    return;
+                }
+                let vol = f32::from_bits(volume_bits.load(Ordering::Relaxed));
+                let mut frames = 0u64;
+                let mut had_audio = false;
+                for frame in data.chunks_mut(dst_channels) {
+                    if let Ok(l_raw) = consumer.pop() {
+                        let r_raw = consumer.pop().unwrap_or(l_raw);
+                        let l = l_raw * vol;
+                        let r = r_raw * vol;
+                        had_audio = true;
+                        if dst_channels >= 2 {
+                            frame[0] = l;
+                            frame[1] = r;
+                            for extra in &mut frame[2..] {
+                                *extra = 0.0;
+                            }
+                        } else if dst_channels == 1 {
+                            frame[0] = (l + r) * 0.5;
+                        }
+                    } else {
+                        for s in frame.iter_mut() {
+                            *s = 0.0;
+                        }
+                    }
+                    frames += 1;
+                }
+                if had_audio {
+                    played_frames.fetch_add(frames, Ordering::Relaxed);
+                }
+            },
+            |err| eprintln!("[audio] cpal error: {err}"),
+            None,
+        ),
+        cpal::SampleFormat::I16 => device.build_output_stream(
+            &stream_cfg,
+            move |data: &mut [i16], _| {
+                if clear_ring.swap(false, Ordering::AcqRel) {
+                    while consumer.pop().is_ok() {}
+                }
+                if paused.load(Ordering::Relaxed) {
+                    data.fill(0);
+                    return;
+                }
+                let vol = f32::from_bits(volume_bits.load(Ordering::Relaxed));
+                let mut frames = 0u64;
+                let mut had_audio = false;
+                for frame in data.chunks_mut(dst_channels) {
+                    if let Ok(l_raw) = consumer.pop() {
+                        let r_raw = consumer.pop().unwrap_or(l_raw);
+                        let l = (l_raw * vol).clamp(-1.0, 1.0);
+                        let r = (r_raw * vol).clamp(-1.0, 1.0);
+                        had_audio = true;
+                        if dst_channels >= 2 {
+                            frame[0] = (l * i16::MAX as f32) as i16;
+                            frame[1] = (r * i16::MAX as f32) as i16;
+                        } else if dst_channels == 1 {
+                            frame[0] = ((l + r) * 0.5 * i16::MAX as f32) as i16;
+                        }
+                    } else {
+                        for s in frame.iter_mut() {
+                            *s = 0;
+                        }
+                    }
+                    frames += 1;
+                }
+                if had_audio {
+                    played_frames.fetch_add(frames, Ordering::Relaxed);
+                }
+            },
+            |err| eprintln!("[audio] cpal error: {err}"),
+            None,
+        ),
+        _ => return None,
+    }
+    .ok()?;
+
+    stream.play().ok()?;
+    Some((stream, producer, dst_rate, ring_capacity))
+}
+
 fn audio_supervisor(
     app: AppHandle,
     client: Client,
@@ -285,7 +590,50 @@ fn audio_supervisor(
     volume_bits: Arc<AtomicU32>,
     state: Arc<Mutex<PlaybackState>>,
 ) {
-    let mut active: Option<ActiveSession> = None;
+    // Open WASAPI output stream ONCE at startup and keep it warm forever!
+    // Track switching becomes instant (sub-ms hardware handoff, zero reopen lag).
+    let paused = Arc::new(AtomicBool::new(true));
+    let clear_ring = Arc::new(AtomicBool::new(false));
+    let played_frames = Arc::new(AtomicU64::new(0));
+
+    let warm = open_warm_output(
+        Arc::clone(&volume_bits),
+        Arc::clone(&paused),
+        Arc::clone(&clear_ring),
+        Arc::clone(&played_frames),
+    );
+
+    let (_keep_stream_alive, job_tx) = match warm {
+        Some((stream, producer, dst_rate, ring_capacity)) => {
+            let (jtx, jrx) = mpsc::channel::<DecodeJob>();
+            let dec_app = app.clone();
+            let dec_state = Arc::clone(&state);
+            let dec_paused = Arc::clone(&paused);
+            let dec_clear = Arc::clone(&clear_ring);
+            let dec_pf = Arc::clone(&played_frames);
+
+            let _ = thread::Builder::new()
+                .name("vyune-decoder".to_string())
+                .spawn(move || {
+                    decoder_worker(
+                        dec_app,
+                        dec_state,
+                        jrx,
+                        producer,
+                        dst_rate,
+                        ring_capacity,
+                        dec_paused,
+                        dec_clear,
+                        dec_pf,
+                    );
+                });
+
+            (Some(stream), Some(jtx))
+        }
+        None => (None, None),
+    };
+
+    let mut active: Option<ActiveHandle> = None;
     let mut last_emit = Instant::now();
 
     loop {
@@ -298,282 +646,94 @@ fn audio_supervisor(
                 duration_hint,
             }) => {
                 if let Some(prev) = active.take() {
-                    prev.stop();
+                    prev.cancel();
                 }
 
-                let shared = SharedStream::new();
-                if let Some(len) = content_length {
-                    if let Ok(mut g) = shared.inner.lock() {
-                        g.total_len = Some(len);
+                // Clear old ring samples immediately and unpause hardware output
+                clear_ring.store(true, Ordering::SeqCst);
+                played_frames.store(0, Ordering::Relaxed);
+                paused.store(false, Ordering::SeqCst);
+
+                let Some(ref tx) = job_tx else {
+                    if let Ok(mut s) = state.lock() {
+                        s.track_id = Some(track_id);
+                        s.status = "error".to_string();
+                        s.error = Some("No audio output device available".to_string());
                     }
-                }
+                    emit_state(&app, &state);
+                    continue;
+                };
+
+                let shared = SharedStream::new(content_length);
                 let stop_flag = Arc::new(AtomicBool::new(false));
                 let seek_req_ms = Arc::new(AtomicU64::new(u64::MAX));
                 let position_ms = Arc::new(AtomicU64::new(0));
-                let paused = Arc::new(AtomicBool::new(false));
-                let clear_ring = Arc::new(AtomicBool::new(false));
 
-                {
-                    if let Ok(mut s) = state.lock() {
-                        s.track_id = Some(track_id.clone());
-                        s.status = "loading".to_string();
-                        s.position_sec = 0.0;
-                        s.duration_sec = duration_hint;
-                        s.error = None;
-                    }
-                    emit_state(&app, &state);
+                if let Ok(mut s) = state.lock() {
+                    s.track_id = Some(track_id.clone());
+                    s.status = "loading".to_string();
+                    s.position_sec = 0.0;
+                    s.duration_sec = duration_hint;
+                    s.error = None;
                 }
+                emit_state(&app, &state);
 
-                // Spawn async progressive HTTP downloader (chunked Range for googlevideo.com to avoid throttling!)
-                let dl_client = client.clone();
-                let dl_shared = Arc::clone(&shared);
-                let dl_url = url.clone();
-                let dl_ua = user_agent.unwrap_or_else(|| {
+                let ua = user_agent.unwrap_or_else(|| {
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36".to_string()
                 });
-                let dl_stop = Arc::clone(&stop_flag);
-                let is_googlevideo = dl_url.contains("googlevideo.com");
-                tauri::async_runtime::spawn(async move {
-                    if is_googlevideo {
-                        const CHUNK_SIZE: u64 = 512 * 1024; // 512 KB range chunks — unthrottled & fast start
-                        let mut offset: u64 = 0;
-                        let mut total_opt: Option<u64> = content_length;
 
-                        while !dl_stop.load(Ordering::Relaxed) {
-                            let end = match total_opt {
-                                Some(total) if offset >= total => break,
-                                Some(total) => (offset + CHUNK_SIZE - 1).min(total - 1),
-                                None => offset + CHUNK_SIZE - 1,
-                            };
+                spawn_downloader(
+                    client.clone(),
+                    url.clone(),
+                    ua,
+                    content_length,
+                    Arc::clone(&shared),
+                    Arc::clone(&stop_flag),
+                );
 
-                            let res = dl_client
-                                .get(&dl_url)
-                                .header("User-Agent", &dl_ua)
-                                .header("Range", format!("bytes={offset}-{end}"))
-                                .timeout(Duration::from_secs(20))
-                                .send()
-                                .await;
-
-                            let resp = match res {
-                                Ok(r) if r.status().is_success() || r.status().as_u16() == 206 => r,
-                                Ok(r) => {
-                                    if let Ok(mut g) = dl_shared.inner.lock() {
-                                        if g.data.is_empty() {
-                                            g.failed = Some(format!("HTTP {}", r.status()));
-                                        }
-                                        g.finished = true;
-                                        dl_shared.cvar.notify_all();
-                                    }
-                                    return;
-                                }
-                                Err(e) => {
-                                    if let Ok(mut g) = dl_shared.inner.lock() {
-                                        if g.data.is_empty() {
-                                            g.failed = Some(e.to_string());
-                                        }
-                                        g.finished = true;
-                                        dl_shared.cvar.notify_all();
-                                    }
-                                    return;
-                                }
-                            };
-
-                            // Parse total size from Content-Range: bytes 0-524287/3264188
-                            if total_opt.is_none() {
-                                if let Some(cr) = resp.headers().get("content-range").and_then(|v| v.to_str().ok()) {
-                                    if let Some(tot) = cr.rsplit('/').next().and_then(|s| s.trim().parse::<u64>().ok()) {
-                                        total_opt = Some(tot);
-                                        if let Ok(mut g) = dl_shared.inner.lock() {
-                                            g.total_len = Some(tot);
-                                            g.data.reserve(tot.min(18 * 1024 * 1024) as usize);
-                                        }
-                                    }
-                                }
-                            }
-
-                            let mut got_any = false;
-                            let mut stream = resp.bytes_stream();
-                            while let Some(chunk) = stream.next().await {
-                                if dl_stop.load(Ordering::Relaxed) {
-                                    return;
-                                }
-                                match chunk {
-                                    Ok(bytes) => {
-                                        if !bytes.is_empty() {
-                                            got_any = true;
-                                            offset += bytes.len() as u64;
-                                            if let Ok(mut g) = dl_shared.inner.lock() {
-                                                if g.aborted {
-                                                    return;
-                                                }
-                                                g.data.extend_from_slice(&bytes);
-                                                dl_shared.cvar.notify_all();
-                                            }
-                                        }
-                                    }
-                                    Err(e) => {
-                                        if let Ok(mut g) = dl_shared.inner.lock() {
-                                            if g.data.is_empty() {
-                                                g.failed = Some(e.to_string());
-                                            }
-                                            g.finished = true;
-                                            dl_shared.cvar.notify_all();
-                                        }
-                                        return;
-                                    }
-                                }
-                            }
-
-                            if !got_any {
-                                break;
-                            }
-                            if let Some(total) = total_opt {
-                                if offset >= total {
-                                    break;
-                                }
-                            }
-                        }
-
-                        if let Ok(mut g) = dl_shared.inner.lock() {
-                            g.finished = true;
-                            dl_shared.cvar.notify_all();
-                        }
-                        return;
-                    }
-
-                    // Standard progressive HTTP download (JioSaavn / Akamai / other direct streams)
-                    let res = dl_client
-                        .get(&dl_url)
-                        .header("User-Agent", &dl_ua)
-                        .timeout(Duration::from_secs(120))
-                        .send()
-                        .await;
-
-                    let resp = match res {
-                        Ok(r) if r.status().is_success() => r,
-                        Ok(r) => {
-                            if let Ok(mut g) = dl_shared.inner.lock() {
-                                g.failed = Some(format!("HTTP {}", r.status()));
-                                dl_shared.cvar.notify_all();
-                            }
-                            return;
-                        }
-                        Err(e) => {
-                            if let Ok(mut g) = dl_shared.inner.lock() {
-                                g.failed = Some(e.to_string());
-                                dl_shared.cvar.notify_all();
-                            }
-                            return;
-                        }
-                    };
-
-                    if let Some(len) = resp.content_length() {
-                        if let Ok(mut g) = dl_shared.inner.lock() {
-                            g.total_len = Some(len);
-                            g.data.reserve(len.min(18 * 1024 * 1024) as usize);
-                        }
-                    }
-
-                    let mut stream = resp.bytes_stream();
-                    while let Some(chunk) = stream.next().await {
-                        if dl_stop.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        match chunk {
-                            Ok(bytes) => {
-                                if let Ok(mut g) = dl_shared.inner.lock() {
-                                    if g.aborted {
-                                        break;
-                                    }
-                                    g.data.extend_from_slice(&bytes);
-                                    dl_shared.cvar.notify_all();
-                                }
-                            }
-                            Err(e) => {
-                                if let Ok(mut g) = dl_shared.inner.lock() {
-                                    g.failed = Some(e.to_string());
-                                    dl_shared.cvar.notify_all();
-                                }
-                                return;
-                            }
-                        }
-                    }
-                    if let Ok(mut g) = dl_shared.inner.lock() {
-                        g.finished = true;
-                        dl_shared.cvar.notify_all();
-                    }
+                let _ = tx.send(DecodeJob {
+                    track_id: track_id.clone(),
+                    url,
+                    duration_hint,
+                    shared: Arc::clone(&shared),
+                    stop_flag: Arc::clone(&stop_flag),
+                    seek_req_ms: Arc::clone(&seek_req_ms),
+                    position_ms: Arc::clone(&position_ms),
                 });
 
-                // Spawn real-time Symphonia + CPAL decode/output thread
-                let dec_shared = Arc::clone(&shared);
-                let dec_stop = Arc::clone(&stop_flag);
-                let dec_seek = Arc::clone(&seek_req_ms);
-                let dec_pos = Arc::clone(&position_ms);
-                let dec_paused = Arc::clone(&paused);
-                let dec_clear = Arc::clone(&clear_ring);
-                let dec_vol = Arc::clone(&volume_bits);
-                let dec_state = Arc::clone(&state);
-                let dec_app = app.clone();
-                let dec_tid = track_id.clone();
-
-                let _ = thread::Builder::new()
-                    .name("vyune-decoder".to_string())
-                    .spawn(move || {
-                        run_decode_and_output(
-                            dec_app,
-                            dec_tid,
-                            url,
-                            duration_hint,
-                            dec_shared,
-                            dec_stop,
-                            dec_seek,
-                            dec_pos,
-                            dec_paused,
-                            dec_clear,
-                            dec_vol,
-                            dec_state,
-                        );
-                    });
-
-                active = Some(ActiveSession {
+                active = Some(ActiveHandle {
                     track_id,
                     duration_sec: duration_hint,
                     shared,
                     stop_flag,
                     seek_req_ms,
                     position_ms,
-                    paused,
-                    clear_ring,
                 });
             }
             Ok(ControlMsg::Pause) => {
-                if let Some(ref a) = active {
-                    a.paused.store(true, Ordering::SeqCst);
-                    if let Ok(mut s) = state.lock() {
-                        if s.status == "playing" {
-                            s.status = "paused".to_string();
-                        }
+                paused.store(true, Ordering::SeqCst);
+                if let Ok(mut s) = state.lock() {
+                    if s.status == "playing" {
+                        s.status = "paused".to_string();
                     }
-                    emit_state(&app, &state);
                 }
+                emit_state(&app, &state);
             }
             Ok(ControlMsg::Resume) => {
-                if let Some(ref a) = active {
-                    a.paused.store(false, Ordering::SeqCst);
-                    if let Ok(mut s) = state.lock() {
-                        if s.status == "paused" {
-                            s.status = "playing".to_string();
-                        }
+                paused.store(false, Ordering::SeqCst);
+                if let Ok(mut s) = state.lock() {
+                    if s.status == "paused" {
+                        s.status = "playing".to_string();
                     }
-                    emit_state(&app, &state);
                 }
+                emit_state(&app, &state);
             }
             Ok(ControlMsg::Seek(sec)) => {
                 if let Some(ref a) = active {
                     let ms = (sec * 1000.0) as u64;
                     a.seek_req_ms.store(ms, Ordering::SeqCst);
                     a.position_ms.store(ms, Ordering::SeqCst);
-                    a.clear_ring.store(true, Ordering::SeqCst);
+                    clear_ring.store(true, Ordering::SeqCst);
                     if let Ok(mut s) = state.lock() {
                         s.position_sec = sec;
                     }
@@ -582,8 +742,10 @@ fn audio_supervisor(
             }
             Ok(ControlMsg::Stop) => {
                 if let Some(prev) = active.take() {
-                    prev.stop();
+                    prev.cancel();
                 }
+                paused.store(true, Ordering::SeqCst);
+                clear_ring.store(true, Ordering::SeqCst);
                 if let Ok(mut s) = state.lock() {
                     s.track_id = None;
                     s.status = "idle".to_string();
@@ -595,7 +757,9 @@ fn audio_supervisor(
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 if let Some(ref a) = active {
-                    if !a.paused.load(Ordering::Relaxed) && last_emit.elapsed() >= Duration::from_millis(140) {
+                    if !paused.load(Ordering::Relaxed)
+                        && last_emit.elapsed() >= Duration::from_millis(120)
+                    {
                         let pos = a.position_ms.load(Ordering::Relaxed) as f64 / 1000.0;
                         let mut should_emit = false;
                         if let Ok(mut s) = state.lock() {
@@ -620,33 +784,63 @@ fn audio_supervisor(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_decode_and_output(
+fn decoder_worker(
     app: AppHandle,
-    track_id: String,
-    url: String,
-    duration_hint: f64,
-    shared: Arc<SharedStream>,
-    stop_flag: Arc<AtomicBool>,
-    seek_req_ms: Arc<AtomicU64>,
-    position_ms: Arc<AtomicU64>,
+    state: Arc<Mutex<PlaybackState>>,
+    job_rx: mpsc::Receiver<DecodeJob>,
+    mut producer: Producer<f32>,
+    dst_rate: u32,
+    ring_capacity: usize,
     paused: Arc<AtomicBool>,
     clear_ring: Arc<AtomicBool>,
-    volume_bits: Arc<AtomicU32>,
-    state: Arc<Mutex<PlaybackState>>,
+    played_frames: Arc<AtomicU64>,
+) {
+    while let Ok(mut job) = job_rx.recv() {
+        // Coalesce rapid clicks: always jump straight to the latest queued song!
+        while let Ok(newer) = job_rx.try_recv() {
+            job.stop_flag.store(true, Ordering::SeqCst);
+            job.shared.abort();
+            job = newer;
+        }
+        decode_single_job(
+            &app,
+            &state,
+            &job,
+            &mut producer,
+            dst_rate,
+            ring_capacity,
+            &paused,
+            &clear_ring,
+            &played_frames,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn decode_single_job(
+    app: &AppHandle,
+    state: &Arc<Mutex<PlaybackState>>,
+    job: &DecodeJob,
+    producer: &mut Producer<f32>,
+    dst_rate: u32,
+    ring_capacity: usize,
+    paused: &Arc<AtomicBool>,
+    clear_ring: &Arc<AtomicBool>,
+    played_frames: &Arc<AtomicU64>,
 ) {
     let fail = |msg: String| {
-        if !stop_flag.load(Ordering::Relaxed) {
+        if !job.stop_flag.load(Ordering::Relaxed) {
             if let Ok(mut s) = state.lock() {
-                if s.track_id.as_deref() == Some(&track_id) {
+                if s.track_id.as_deref() == Some(&job.track_id) {
                     s.status = "error".to_string();
                     s.error = Some(msg);
                 }
             }
-            emit_state(&app, &state);
+            emit_state(app, state);
         }
     };
 
-    if let Err(e) = shared.wait_for_bytes(INITIAL_PREBUFFER_BYTES) {
+    if let Err(e) = job.shared.wait_for_bytes(INITIAL_PREBUFFER_BYTES) {
         if e != "aborted" {
             fail(format!("Buffer failed: {e}"));
         }
@@ -654,13 +848,13 @@ fn run_decode_and_output(
     }
 
     let reader = StreamReader {
-        shared: Arc::clone(&shared),
+        shared: Arc::clone(&job.shared),
         pos: 0,
     };
     let mss = MediaSourceStream::new(Box::new(reader), Default::default());
 
     let mut hint = Hint::new();
-    let lower_url = url.to_lowercase();
+    let lower_url = job.url.to_lowercase();
     if lower_url.contains(".mp4")
         || lower_url.contains(".m4a")
         || lower_url.contains(".aac")
@@ -711,138 +905,39 @@ fn run_decode_and_output(
         .zip(codec_params.sample_rate)
         .map(|(frames, sr)| frames as f64 / sr as f64)
         .filter(|&d| d > 0.0)
-        .unwrap_or(duration_hint);
+        .unwrap_or(job.duration_hint);
 
-    let mut decoder = match symphonia::default::get_codecs().make(&codec_params, &DecoderOptions::default()) {
-        Ok(d) => d,
-        Err(e) => {
-            fail(format!("Decoder init error: {e}"));
-            return;
-        }
-    };
+    let mut decoder =
+        match symphonia::default::get_codecs().make(&codec_params, &DecoderOptions::default()) {
+            Ok(d) => d,
+            Err(e) => {
+                fail(format!("Decoder init error: {e}"));
+                return;
+            }
+        };
 
-    // Setup CPAL native audio output device
-    let host = cpal::default_host();
-    let Some(device) = host.default_output_device() else {
-        fail("No audio output device available".to_string());
-        return;
-    };
-    let Ok(default_cfg) = device.default_output_config() else {
-        fail("Failed to read audio device config".to_string());
-        return;
-    };
-
-    let dst_rate = default_cfg.sample_rate().0;
-    let dst_channels = default_cfg.channels() as usize;
-    let sample_format = default_cfg.sample_format();
-    let stream_cfg: cpal::StreamConfig = default_cfg.into();
-
-    // Lock-free SPSC ring buffer (~2 seconds stereo f32)
-    let ring_capacity = (dst_rate as usize) * 2 * 2;
-    let (mut producer, mut consumer) = RingBuffer::<f32>::new(ring_capacity);
-
-    let cb_paused = Arc::clone(&paused);
-    let cb_vol = Arc::clone(&volume_bits);
-    let cb_clear = Arc::clone(&clear_ring);
-    let cb_played_frames = Arc::new(AtomicU64::new(0));
-    let cb_pf_writer = Arc::clone(&cb_played_frames);
-
-    let stream = match sample_format {
-        cpal::SampleFormat::F32 => device.build_output_stream(
-            &stream_cfg,
-            move |data: &mut [f32], _| {
-                if cb_clear.swap(false, Ordering::AcqRel) {
-                    while consumer.pop().is_ok() {}
-                }
-                if cb_paused.load(Ordering::Relaxed) {
-                    data.fill(0.0);
-                    return;
-                }
-                let vol = f32::from_bits(cb_vol.load(Ordering::Relaxed));
-                let mut frames_written = 0u64;
-                for frame in data.chunks_mut(dst_channels) {
-                    let l = consumer.pop().unwrap_or(0.0) * vol;
-                    let r = consumer.pop().unwrap_or(l) * vol;
-                    if dst_channels >= 2 {
-                        frame[0] = l;
-                        frame[1] = r;
-                        for extra in &mut frame[2..] {
-                            *extra = 0.0;
-                        }
-                    } else if dst_channels == 1 {
-                        frame[0] = (l + r) * 0.5;
-                    }
-                    frames_written += 1;
-                }
-                cb_pf_writer.fetch_add(frames_written, Ordering::Relaxed);
-            },
-            |err| eprintln!("[audio] cpal error: {err}"),
-            None,
-        ),
-        cpal::SampleFormat::I16 => device.build_output_stream(
-            &stream_cfg,
-            move |data: &mut [i16], _| {
-                if cb_clear.swap(false, Ordering::AcqRel) {
-                    while consumer.pop().is_ok() {}
-                }
-                if cb_paused.load(Ordering::Relaxed) {
-                    data.fill(0);
-                    return;
-                }
-                let vol = f32::from_bits(cb_vol.load(Ordering::Relaxed));
-                for frame in data.chunks_mut(dst_channels) {
-                    let l = (consumer.pop().unwrap_or(0.0) * vol).clamp(-1.0, 1.0);
-                    let r = (consumer.pop().unwrap_or(l) * vol).clamp(-1.0, 1.0);
-                    if dst_channels >= 2 {
-                        frame[0] = (l * i16::MAX as f32) as i16;
-                        frame[1] = (r * i16::MAX as f32) as i16;
-                    } else if dst_channels == 1 {
-                        frame[0] = ((l + r) * 0.5 * i16::MAX as f32) as i16;
-                    }
-                }
-            },
-            |err| eprintln!("[audio] cpal error: {err}"),
-            None,
-        ),
-        _ => {
-            fail("Unsupported audio device sample format".to_string());
-            return;
-        }
-    };
-
-    let Ok(output_stream) = stream else {
-        fail("Failed to open audio output stream".to_string());
-        return;
-    };
-    if let Err(e) = output_stream.play() {
-        fail(format!("Audio play failed: {e}"));
-        return;
-    }
-
-    // Mark playing!
-    if !stop_flag.load(Ordering::Relaxed) {
+    // Signal playing immediately on warm hardware stream!
+    played_frames.store(0, Ordering::Relaxed);
+    clear_ring.store(true, Ordering::SeqCst);
+    paused.store(false, Ordering::SeqCst);
+    if !job.stop_flag.load(Ordering::Relaxed) {
         if let Ok(mut s) = state.lock() {
-            if s.track_id.as_deref() == Some(&track_id) {
+            if s.track_id.as_deref() == Some(&job.track_id) {
                 s.status = "playing".to_string();
                 s.duration_sec = duration_sec;
                 s.position_sec = 0.0;
             }
         }
-        emit_state(&app, &state);
+        emit_state(app, state);
     }
 
-    // Resampler state (linear stereo interpolation)
-    let ratio = src_rate as f64 / dst_rate as f64;
+    let ratio = src_rate as f64 / dst_rate.max(1) as f64;
     let mut frac_pos: f64 = 0.0;
     let mut sample_buf: Option<SampleBuffer<f32>> = None;
-    let mut decoded_pos_sec: f64 = 0.0;
     let mut seek_base_ms: u64 = 0;
 
-    cb_played_frames.store(0, Ordering::Relaxed);
-
-    while !stop_flag.load(Ordering::Relaxed) {
-        // Handle pending seek immediately
-        let req = seek_req_ms.swap(u64::MAX, Ordering::AcqRel);
+    while !job.stop_flag.load(Ordering::Relaxed) {
+        let req = job.seek_req_ms.swap(u64::MAX, Ordering::AcqRel);
         if req != u64::MAX {
             let secs = (req as f64 / 1000.0).max(0.0);
             let time = Time {
@@ -861,29 +956,22 @@ fn run_decode_and_output(
             {
                 decoder.reset();
                 seek_base_ms = req;
-                decoded_pos_sec = secs;
                 frac_pos = 0.0;
-                cb_played_frames.store(0, Ordering::Relaxed);
+                played_frames.store(0, Ordering::Relaxed);
                 clear_ring.store(true, Ordering::SeqCst);
             }
         }
 
-        // Update accurate playback timestamp
-        let played_ms = cb_played_frames.load(Ordering::Relaxed) * 1000 / dst_rate.max(1) as u64;
-        position_ms.store(
+        let played_ms = played_frames.load(Ordering::Relaxed) * 1000 / dst_rate.max(1) as u64;
+        job.position_ms.store(
             (seek_base_ms + played_ms).min((duration_sec * 1000.0) as u64),
             Ordering::Relaxed,
         );
 
         let packet = match format.next_packet() {
             Ok(p) => p,
-            Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::UnexpectedEof => {
-                // End of track — let ring buffer finish draining
-                break;
-            }
-            Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::Interrupted => {
-                return;
-            }
+            Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::UnexpectedEof => break,
+            Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::Interrupted => return,
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 continue;
@@ -914,9 +1002,10 @@ fn run_decode_and_output(
         buf.copy_interleaved_ref(decoded);
         let samples = buf.samples();
 
-        // Linear resample into lock-free ring buffer (stereo f32)
         while (frac_pos as usize) < frames {
-            if stop_flag.load(Ordering::Relaxed) || seek_req_ms.load(Ordering::Relaxed) != u64::MAX {
+            if job.stop_flag.load(Ordering::Relaxed)
+                || job.seek_req_ms.load(Ordering::Relaxed) != u64::MAX
+            {
                 break;
             }
             let idx = frac_pos as usize;
@@ -924,19 +1013,28 @@ fn run_decode_and_output(
             let t = (frac_pos - idx as f64) as f32;
 
             let l0 = samples[idx * src_channels];
-            let r0 = if src_channels >= 2 { samples[idx * src_channels + 1] } else { l0 };
+            let r0 = if src_channels >= 2 {
+                samples[idx * src_channels + 1]
+            } else {
+                l0
+            };
             let l1 = samples[next_idx * src_channels];
-            let r1 = if src_channels >= 2 { samples[next_idx * src_channels + 1] } else { l1 };
+            let r1 = if src_channels >= 2 {
+                samples[next_idx * src_channels + 1]
+            } else {
+                l1
+            };
 
             let l = l0 + (l1 - l0) * t;
             let r = r0 + (r1 - r0) * t;
 
-            // Back-pressure wait when ring buffer is full (~2s ahead)
             while producer.slots() < 2 {
-                if stop_flag.load(Ordering::Relaxed) || seek_req_ms.load(Ordering::Relaxed) != u64::MAX {
+                if job.stop_flag.load(Ordering::Relaxed)
+                    || job.seek_req_ms.load(Ordering::Relaxed) != u64::MAX
+                {
                     break;
                 }
-                thread::sleep(Duration::from_millis(8));
+                thread::sleep(Duration::from_millis(6));
             }
             let _ = producer.push(l);
             let _ = producer.push(r);
@@ -947,30 +1045,24 @@ fn run_decode_and_output(
         if frac_pos < 0.0 {
             frac_pos = 0.0;
         }
-        decoded_pos_sec += frames as f64 / src_rate as f64;
-        let _ = decoded_pos_sec;
     }
 
-    // Drain tail gracefully if track ended naturally
-    if !stop_flag.load(Ordering::Relaxed) {
+    if !job.stop_flag.load(Ordering::Relaxed) {
         let wait_start = Instant::now();
-        while !stop_flag.load(Ordering::Relaxed)
-            && producer.slots() < ring_capacity - 256
+        while !job.stop_flag.load(Ordering::Relaxed)
+            && producer.slots() < ring_capacity.saturating_sub(256)
             && wait_start.elapsed() < Duration::from_secs(3)
         {
-            thread::sleep(Duration::from_millis(30));
+            thread::sleep(Duration::from_millis(25));
         }
-
-        if !stop_flag.load(Ordering::Relaxed) {
+        if !job.stop_flag.load(Ordering::Relaxed) {
             if let Ok(mut s) = state.lock() {
-                if s.track_id.as_deref() == Some(&track_id) {
+                if s.track_id.as_deref() == Some(&job.track_id) {
                     s.status = "ended".to_string();
                     s.position_sec = duration_sec;
                 }
             }
-            emit_state(&app, &state);
+            emit_state(app, state);
         }
     }
-
-    drop(output_stream);
 }

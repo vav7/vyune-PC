@@ -58,14 +58,14 @@ export function LyricsView(props: { large?: boolean }) {
                         type="button"
                         data-lyric-idx={idx()}
                         onClick={() => void playerStore.seek(line.timeMs / 1000)}
-                        class={`vy-lyric-line text-left font-bold leading-snug tracking-[-0.02em] ${
-                          props.large ? 'text-[26px]' : 'text-[17px]'
+                        class={`vy-lyric-line text-left font-bold leading-[1.22] tracking-[-0.025em] ${
+                          props.large ? 'text-[clamp(24px,2.8vw,34px)]' : 'text-[17px]'
                         } ${
                           isActive()
-                            ? 'scale-[1.03] text-white'
+                            ? 'scale-[1.03] text-white opacity-100'
                             : isPast()
-                              ? 'text-white/38 hover:text-white/70'
-                              : 'text-white/48 hover:text-white/80'
+                              ? 'text-white/35 hover:text-white/70'
+                              : 'text-white/46 hover:text-white/82'
                         }`}
                       >
                         {line.text || '• • •'}

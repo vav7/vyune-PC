@@ -35,19 +35,19 @@ export function PlayerBar() {
   };
 
   return (
-    <div class="pointer-events-none fixed inset-x-0 bottom-[16px] z-50 flex justify-center px-4">
+    <div class="pointer-events-none fixed inset-x-0 bottom-[14px] z-50 flex justify-center px-5">
       <footer
         aria-label="Audio player"
-        class="vy-pill pointer-events-auto flex w-full max-w-[780px] flex-col px-4 pt-2 pb-2"
+        class="vy-pill pointer-events-auto flex w-full max-w-[840px] flex-col overflow-hidden px-4 pt-2 pb-2.5"
       >
-        <div class="grid grid-cols-[minmax(0,1.2fr)_auto_minmax(0,1fr)] items-center gap-3">
-          {/* Active track readout */}
+        <div class="grid grid-cols-[minmax(0,1.25fr)_auto_minmax(0,1fr)] items-center gap-4">
+          {/* Track info */}
           <Show
             when={cur()}
             fallback={
-              <div class="flex items-center gap-2.5 text-white/45">
-                <div class="size-10 rounded-[6px] bg-white/[0.06]" />
-                <span class="text-[12.5px]">Pick a song to start listening</span>
+              <div class="flex items-center gap-3 text-white/45">
+                <div class="size-11 rounded-[9px] bg-white/[0.06]" />
+                <span class="text-[13px] font-medium">Ready to play</span>
               </div>
             }
           >
@@ -55,25 +55,25 @@ export function PlayerBar() {
               <button
                 type="button"
                 onClick={() => uiStore.setFullscreen(true)}
-                class="group flex min-w-0 items-center gap-2.5 text-left"
+                class="group flex min-w-0 items-center gap-3 text-left"
                 aria-label={`Open full screen player for ${track().title}`}
               >
-                <div class="relative shrink-0">
-                  <Artwork src={track().thumb} alt={track().title} size={40} class="rounded-[6px]" />
-                  <span class="absolute inset-0 grid place-items-center rounded-[6px] bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
-                    <Maximize2 size={13} />
+                <div class="relative shrink-0 overflow-hidden rounded-[9px] shadow-md">
+                  <Artwork src={track().thumb} alt={track().title} size={44} class="rounded-[9px]" />
+                  <span class="absolute inset-0 grid place-items-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Maximize2 size={14} />
                   </span>
                 </div>
                 <div class="flex min-w-0 flex-col">
-                  <span class="truncate text-[13px] font-semibold text-white">{track().title}</span>
-                  <span class="truncate text-[11.5px] text-white/55">{joinArtists(track().artists)}</span>
+                  <span class="truncate text-[13.5px] font-semibold tracking-[-0.015em] text-white">{track().title}</span>
+                  <span class="truncate text-[12px] text-white/60">{joinArtists(track().artists)}</span>
                 </div>
               </button>
             )}
           </Show>
 
           {/* Transport controls */}
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-1.5">
             <button
               type="button"
               aria-label="Shuffle"
@@ -96,14 +96,14 @@ export function PlayerBar() {
               type="button"
               aria-label={playerStore.playing() ? 'Pause' : 'Play'}
               disabled={!cur()}
-              class="grid size-10 place-items-center rounded-full bg-white text-[#0c0c0e] shadow-md transition-transform hover:scale-105 active:scale-95"
+              class="grid size-11 place-items-center rounded-full bg-white text-[#0b0a0e] shadow-[0_6px_20px_-4px_rgba(255,255,255,0.35)] transition-transform duration-150 hover:scale-105 active:scale-95"
               onClick={() => void playerStore.toggle()}
             >
               <Show
                 when={playerStore.loading()}
                 fallback={
-                  <Show when={playerStore.playing()} fallback={<Play size={18} fill="currentColor" class="translate-x-[1px]" />}>
-                    <Pause size={18} fill="currentColor" />
+                  <Show when={playerStore.playing()} fallback={<Play size={19} fill="currentColor" class="translate-x-[1px]" />}>
+                    <Pause size={19} fill="currentColor" />
                   </Show>
                 }
               >
@@ -132,7 +132,7 @@ export function PlayerBar() {
             </button>
           </div>
 
-          {/* Right tools: Lyrics, Queue, Volume */}
+          {/* Right tools */}
           <div class="flex items-center justify-end gap-1">
             <button
               type="button"
@@ -175,10 +175,10 @@ export function PlayerBar() {
           </div>
         </div>
 
-        {/* Inline scrubber */}
+        {/* Sleek interactive progress bar */}
         <Show when={cur()}>
-          <div class="mt-1.5 flex items-center gap-2 px-1">
-            <span class="w-9 text-[10.5px] tabular-nums text-white/50">{formatTime(playerStore.positionSec())}</span>
+          <div class="mt-2 flex items-center gap-2.5 px-1">
+            <span class="w-9 text-[10.5px] font-medium tabular-nums text-white/50">{formatTime(playerStore.positionSec())}</span>
             <div
               role="slider"
               tabIndex={0}
@@ -189,14 +189,16 @@ export function PlayerBar() {
               onClick={onSeek}
               class="group relative flex h-3 flex-1 cursor-pointer items-center"
             >
-              <div class="h-[3px] w-full overflow-hidden rounded-full bg-white/15 transition-[height] group-hover:h-[5px]">
+              <div class="h-[3.5px] w-full overflow-visible rounded-full bg-white/15 transition-[height] group-hover:h-[5px]">
                 <div
-                  class="h-full rounded-full bg-white transition-[width] duration-75"
+                  class="relative h-full rounded-full bg-white transition-[width] duration-75"
                   style={{ width: `${progress() * 100}%` }}
-                />
+                >
+                  <span class="absolute top-1/2 right-0 size-2.5 -translate-y-1/2 translate-x-1/2 rounded-full bg-white opacity-0 shadow-md transition-opacity group-hover:opacity-100" />
+                </div>
               </div>
             </div>
-            <span class="w-9 text-right text-[10.5px] tabular-nums text-white/50">
+            <span class="w-9 text-right text-[10.5px] font-medium tabular-nums text-white/50">
               {formatRemaining(playerStore.positionSec(), playerStore.durationSec())}
             </span>
           </div>

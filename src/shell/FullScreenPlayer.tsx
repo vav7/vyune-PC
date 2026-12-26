@@ -40,9 +40,14 @@ export function FullScreenPlayer() {
       {(track) => {
         const liked = () => libraryStore.isFavorite(track().id);
         return (
-          <div class="vy-fs-enter fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#08080a]/96">
-            {/* Soft ambient glow backdrop */}
-            <div class="vy-ambient-bg opacity-90" aria-hidden="true" />
+          <div class="vy-fs-enter fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#07060a]">
+            {/* Clean non-grainy drifting cover-art mesh */}
+            <div class="vy-ambient-bg" aria-hidden="true">
+              <div class="vy-orb vy-orb-a" style={{ opacity: '0.58' }} />
+              <div class="vy-orb vy-orb-b" style={{ opacity: '0.42' }} />
+              <div class="vy-orb vy-orb-c" style={{ opacity: '0.18' }} />
+              <div class="vy-ambient-scrim" />
+            </div>
 
             {/* Top bar */}
             <div class="relative z-10 flex h-14 shrink-0 items-center justify-between px-6">

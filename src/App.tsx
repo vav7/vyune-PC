@@ -1,6 +1,6 @@
 import { createEffect, onCleanup, onMount, Show } from 'solid-js';
 import { Route, Router, useLocation, type RouteSectionProps } from '@solidjs/router';
-import { PanelLeft } from 'lucide-solid';
+import { ChevronLeft, ChevronRight, PanelLeft } from 'lucide-solid';
 import { AppBackground } from '@/components/AppBackground';
 import { CommandPalette } from '@/components/CommandPalette';
 import { WindowControls } from '@/components/WindowControls';
@@ -79,16 +79,34 @@ function Shell(props: RouteSectionProps) {
 
         {/* Center main scrolling pane */}
         <div class="vy-main-pane flex h-full min-h-0 flex-col">
-          {/* Custom frameless window titlebar */}
-          <div data-tauri-drag-region class="flex h-[38px] shrink-0 items-center justify-between px-3">
-            <button
-              type="button"
-              aria-label={uiStore.sidebarHidden() ? 'Show sidebar' : 'Hide sidebar'}
-              onClick={() => uiStore.toggleSidebar()}
-              class="no-drag vy-icon-btn !h-7 !w-7"
-            >
-              <PanelLeft size={15} />
-            </button>
+          {/* Custom frameless window titlebar with Back / Forward nav */}
+          <div data-tauri-drag-region class="flex h-[42px] shrink-0 items-center justify-between px-3">
+            <div class="no-drag flex items-center gap-1">
+              <button
+                type="button"
+                aria-label={uiStore.sidebarHidden() ? 'Show sidebar' : 'Hide sidebar'}
+                onClick={() => uiStore.toggleSidebar()}
+                class="vy-icon-btn !h-7 !w-7"
+              >
+                <PanelLeft size={15} />
+              </button>
+              <button
+                type="button"
+                aria-label="Go back"
+                onClick={() => window.history.back()}
+                class="vy-icon-btn !h-7 !w-7"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label="Go forward"
+                onClick={() => window.history.forward()}
+                class="vy-icon-btn !h-7 !w-7"
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
             <WindowControls />
           </div>
           <main class="vy-scroll min-h-0 flex-1">

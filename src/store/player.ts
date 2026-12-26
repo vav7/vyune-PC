@@ -17,9 +17,19 @@ const [repeat, setRepeat] = createSignal<0 | 1 | 2>(0); // 0=off, 1=all, 2=one
 const [lyrics, setLyrics] = createSignal<LyricsPayload | null>(null);
 const [lyricsLoading, setLyricsLoading] = createSignal<boolean>(false);
 
+const prefetched = new Set<string>();
 let lastVolume = 0.85;
 let lyricsRequestId = 0;
 let initialized = false;
+
+function prefetchTrack(track: Track) {
+  if (!track?.id || prefetched.has(track.id)) return;
+  prefetched.add(track.id);
+  if (prefetched.size > 120) prefetched.clear();
+  void api.prefetchTrack(track).catch(() => {
+    prefetched.delete(track.id);
+  });
+}
 
 const current = (): Track | null => {
   const q = queue();
@@ -67,6 +77,11 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
   try {
     await api.playTrack(track);
     void libraryStore.refreshHistory();
+    // Pre-resolve the next track in queue so track transitions are instantaneous
+    const nextIdx = newIndex + 1;
+    if (nextIdx >= 0 && nextIdx < q.length) {
+      prefetchTrack(q[nextIdx]);
+    }
   } catch (err) {
     setStatus('error');
     uiStore.showToast(`Playback failed: ${String(err)}`);
@@ -217,6 +232,7 @@ export const playerStore = {
   repeat,
   lyrics,
   lyricsLoading,
+  prefetchTrack,
   playTrack,
   playAt,
   addToQueue,

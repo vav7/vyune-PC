@@ -7,8 +7,9 @@ mod matcher;
 mod models;
 mod saavn;
 
-use std::sync::Arc;
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use reqwest::Client;
 use tauri::{Manager, State};
@@ -20,10 +21,112 @@ use crate::models::{
     PlaylistDetail, SearchResults, Shelf, Track,
 };
 
+#[derive(Clone)]
+struct CachedStream {
+    url: String,
+    user_agent: Option<String>,
+    content_length: Option<u64>,
+    bitrate_kbps: u32,
+    duration_sec: u64,
+    cached_at: Instant,
+}
+
 struct AppState {
     http: Client,
     db: Arc<CacheDb>,
     audio: AudioEngine,
+    stream_cache: Arc<Mutex<HashMap<String, CachedStream>>>,
+}
+
+async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<CachedStream> {
+    // 1. Instant in-memory hit (0 ms — prefetched on hover or previous track!)
+    if let Ok(map) = state.stream_cache.lock() {
+        if let Some(hit) = map.get(&track.id) {
+            if hit.cached_at.elapsed() < Duration::from_secs(45 * 60) {
+                return Some(hit.clone());
+            }
+        }
+    }
+
+    if let Some(ref url) = track.stream_url {
+        let entry = CachedStream {
+            url: url.clone(),
+            user_agent: None,
+            content_length: None,
+            bitrate_kbps: track.bitrate_kbps.unwrap_or(320),
+            duration_sec: track.duration,
+            cached_at: Instant::now(),
+        };
+        if let Ok(mut map) = state.stream_cache.lock() {
+            map.insert(track.id.clone(), entry.clone());
+        }
+        return Some(entry);
+    }
+
+    let c_yt = state.http.clone();
+    let yt_id = (track.source == "yt").then(|| track.id.clone());
+
+    let c_sv = state.http.clone();
+    let sv_title = track.title.clone();
+    let sv_artist = track.artists.join(" ");
+    let sv_dur = track.duration;
+    let sv_id = (track.source == "saavn").then(|| track.id.clone());
+
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<CachedStream>(2);
+
+    // Task 1: Direct InnerTube (VISIONOS + cached visitorData)
+    if let Some(vid) = yt_id {
+        let tx1 = tx.clone();
+        tokio::spawn(async move {
+            if let Some(s) = innertube::resolve_audio_stream(&c_yt, &vid).await {
+                let _ = tx1
+                    .send(CachedStream {
+                        url: s.url,
+                        user_agent: Some(s.user_agent),
+                        content_length: s.content_length,
+                        bitrate_kbps: s.bitrate_kbps,
+                        duration_sec: s.duration_sec,
+                        cached_at: Instant::now(),
+                    })
+                    .await;
+            }
+        });
+    }
+
+    // Task 2: Secondary JioSaavn 320 kbps stream (race — whoever finishes first plays!)
+    let tx2 = tx.clone();
+    tokio::spawn(async move {
+        let saavn_hit = if let Some(sid) = sv_id {
+            saavn::get_song_details(&c_sv, &sid).await
+        } else {
+            saavn::find_best_match(&c_sv, &sv_title, &sv_artist, sv_dur).await
+        };
+        if let Some(matched) = saavn_hit {
+            if let Some(url) = matched.stream_url {
+                let _ = tx2
+                    .send(CachedStream {
+                        url,
+                        user_agent: None,
+                        content_length: None,
+                        bitrate_kbps: matched.bitrate_kbps.unwrap_or(320),
+                        duration_sec: matched.duration,
+                        cached_at: Instant::now(),
+                    })
+                    .await;
+            }
+        }
+    });
+
+    drop(tx);
+
+    let winner = rx.recv().await?;
+    if let Ok(mut map) = state.stream_cache.lock() {
+        if map.len() > 256 {
+            map.clear();
+        }
+        map.insert(track.id.clone(), winner.clone());
+    }
+    Some(winner)
 }
 
 #[tauri::command]
@@ -296,92 +399,31 @@ async fn get_lyrics(
 }
 
 #[tauri::command]
+async fn prefetch_track(state: State<'_, AppState>, track: Track) -> Result<(), String> {
+    let _ = resolve_fastest_stream(&state, &track).await;
+    Ok(())
+}
+
+#[tauri::command]
 async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), String> {
-    let mut resolved = track.clone();
-    let mut user_agent: Option<String> = None;
-    let mut content_length: Option<u64> = None;
-
-    // Concurrent race: InnerTube (VISIONOS + visitorData) vs JioSaavn (320 kbps secondary stream)!
-    // Whichever resolves first with a valid playable URL starts playback immediately.
-    if resolved.stream_url.is_none() {
-        let c_yt = state.http.clone();
-        let yt_id = if resolved.source == "yt" {
-            Some(resolved.id.clone())
-        } else {
-            None
-        };
-
-        let c_sv = state.http.clone();
-        let sv_title = resolved.title.clone();
-        let sv_artist = resolved.artists.join(" ");
-        let sv_dur = resolved.duration;
-        let sv_id = if resolved.source == "saavn" {
-            Some(resolved.id.clone())
-        } else {
-            None
-        };
-
-        let (tx, mut rx) = tokio::sync::mpsc::channel::<(String, Option<String>, Option<u64>, u32, u64)>(2);
-
-        // Task 1: Direct InnerTube (VISIONOS + cached visitorData)
-        if let Some(vid) = yt_id {
-            let tx1 = tx.clone();
-            tokio::spawn(async move {
-                if let Some(s) = innertube::resolve_audio_stream(&c_yt, &vid).await {
-                    let _ = tx1
-                        .send((s.url, Some(s.user_agent), s.content_length, s.bitrate_kbps, s.duration_sec))
-                        .await;
-                }
-            });
-        }
-
-        // Task 2: Secondary JioSaavn 320 kbps AAC stream (plays first if faster, or fills in if YT fails)
-        let tx2 = tx.clone();
-        tokio::spawn(async move {
-            let saavn_hit = if let Some(sid) = sv_id {
-                saavn::get_song_details(&c_sv, &sid).await
-            } else {
-                saavn::find_best_match(&c_sv, &sv_title, &sv_artist, sv_dur).await
-            };
-            if let Some(matched) = saavn_hit {
-                if let Some(url) = matched.stream_url {
-                    let _ = tx2
-                        .send((url, None, None, matched.bitrate_kbps.unwrap_or(320), matched.duration))
-                        .await;
-                }
-            }
-        });
-
-        drop(tx); // channel closes automatically when both tasks finish
-
-        if let Some((url, ua, cl, kbps, dur)) = rx.recv().await {
-            resolved.stream_url = Some(url);
-            resolved.bitrate_kbps = Some(kbps);
-            if resolved.duration == 0 && dur > 0 {
-                resolved.duration = dur;
-            }
-            user_agent = ua;
-            content_length = cl;
-        }
-    }
-
-    let url = resolved
-        .stream_url
-        .clone()
+    let stream = resolve_fastest_stream(&state, &track)
+        .await
         .ok_or_else(|| "No playable stream found on InnerTube or JioSaavn".to_string())?;
 
-    let mut history_entry = resolved.clone();
-    // Never store temporary signed googlevideo.com URLs in persistent history
-    if history_entry.stream_url.as_deref().is_some_and(|u| u.contains("googlevideo.com")) {
-        history_entry.stream_url = None;
+    let mut history_entry = track.clone();
+    history_entry.bitrate_kbps = Some(stream.bitrate_kbps);
+    if history_entry.duration == 0 && stream.duration_sec > 0 {
+        history_entry.duration = stream.duration_sec;
     }
+    history_entry.stream_url = None;
     state.db.record_history(&history_entry);
+
     state.audio.load_and_play(
-        resolved.id,
-        url,
-        user_agent,
-        content_length,
-        resolved.duration as f64,
+        track.id,
+        stream.url,
+        stream.user_agent,
+        stream.content_length,
+        history_entry.duration as f64,
     );
     Ok(())
 }
@@ -457,6 +499,7 @@ pub fn run() {
                 http,
                 db,
                 audio,
+                stream_cache: Arc::new(Mutex::new(HashMap::new())),
             });
 
             if let Some(window) = app.get_webview_window("main") {
@@ -486,6 +529,7 @@ pub fn run() {
             get_artist,
             get_genres,
             get_lyrics,
+            prefetch_track,
             play_track,
             audio_pause,
             audio_resume,

@@ -19,11 +19,15 @@ export default function HomePage() {
   const [loading, setLoading] = createSignal(!cached);
 
   onMount(async () => {
+    const initialHero = cached?.globalTracks?.[0];
+    if (initialHero) playerStore.prefetchTrack(initialHero);
     try {
       const fresh = await api.getHomeFeed();
       if (fresh.globalTracks.length > 0) {
         setFeed(fresh);
         writeSwr(CACHE_KEY, fresh, true);
+        // Pre-resolve Hero #1 immediately so clicking "Play Now" starts with zero wait
+        playerStore.prefetchTrack(fresh.globalTracks[0]);
       }
     } catch {
       // keep cached feed if offline
@@ -57,34 +61,38 @@ export default function HomePage() {
         {/* Hero spotlight */}
         <Show when={heroTrack()}>
           {(hero) => (
-            <section class="relative overflow-hidden rounded-[18px] border border-white/10 bg-gradient-to-br from-white/[0.09] via-white/[0.03] to-black/30 p-7 transition-colors hover:border-white/16">
-              <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-8">
+            <section class="vy-hero-card p-8">
+              <div class="vy-hero-wash" aria-hidden="true" />
+              <div class="relative z-10 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-8">
                 <div class="flex min-w-0 flex-col items-start gap-3">
-                  <span class="rounded-full bg-[#c11b2e]/25 px-2.5 py-0.5 text-[10.5px] font-bold tracking-[0.1em] text-[#ff6f7d] uppercase">
+                  <span class="rounded-full border border-white/15 bg-white/[0.08] px-3 py-1 text-[10.5px] font-semibold tracking-[0.08em] text-white/85 uppercase">
                     Global #1 Spotlight
                   </span>
-                  <h1 class="line-clamp-2 text-[clamp(24px,3.2vw,36px)] leading-[1.06] font-bold tracking-[-0.03em] text-white">
+                  <h1 class="line-clamp-2 text-[clamp(28px,3.8vw,44px)] leading-[1.04] font-bold tracking-[-0.035em] text-white">
                     {hero().title}
                   </h1>
-                  <p class="text-[15px] font-medium text-white/65">{joinArtists(hero().artists)}</p>
-                  <div class="mt-2 flex flex-wrap items-center gap-3">
+                  <p class="text-[16px] font-medium text-white/70">{joinArtists(hero().artists)}</p>
+                  <div class="mt-3 flex flex-wrap items-center gap-3">
                     <button
                       type="button"
                       class="vy-btn vy-btn-primary"
+                      onPointerEnter={() => playerStore.prefetchTrack(hero())}
                       onClick={() => void playerStore.playTrack(hero(), feed()?.globalTracks)}
                     >
                       <Play size={16} fill="currentColor" />
                       Play Now
                     </button>
-                    <Show when={hero().bitrateKbps}>
-                      <span class="rounded-md border border-white/12 bg-white/[0.06] px-2.5 py-1.5 text-[11px] font-semibold tracking-wide text-white/70">
-                        Studio Audio
-                      </span>
-                    </Show>
+                    <button
+                      type="button"
+                      class="vy-btn"
+                      onClick={() => playerStore.addToQueue(hero())}
+                    >
+                      Add to Queue
+                    </button>
                   </div>
                 </div>
-                <div class="vy-hero-art size-[204px] shrink-0 overflow-hidden rounded-[14px] shadow-[0_22px_54px_-14px_rgba(0,0,0,0.85)] transition-transform duration-300 hover:scale-[1.03]">
-                  <Artwork src={hero().thumb} alt={hero().title} class="size-full rounded-[14px]" priority />
+                <div class="vy-hero-art size-[218px] shrink-0 overflow-hidden rounded-[16px] shadow-[0_24px_56px_-14px_rgba(0,0,0,0.88)] transition-transform duration-300 hover:scale-[1.03]">
+                  <Artwork src={hero().thumb} alt={hero().title} class="size-full rounded-[16px]" priority />
                 </div>
               </div>
             </section>
