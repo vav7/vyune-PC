@@ -56,7 +56,8 @@ fn token_overlap(a: &str, b: &str) -> f64 {
     (2.0 * matches as f64) / (ta.len() + tb.len()) as f64
 }
 
-/// Score a candidate track against a target title / artist / duration.
+/// Strict candidate verification so JioSaavn NEVER substitutes a wrong song.
+/// Returns a positive score (>= 90) ONLY when title, artist, and duration all genuinely match.
 pub fn score_candidate(
     candidate: &Track,
     target_title: &str,
@@ -69,48 +70,70 @@ pub fn score_candidate(
         return -100;
     }
 
-    let mut score: i32 = 0;
-
-    if ct == tt {
-        score += 60;
+    // 1. Title must closely match
+    let title_sim = if ct == tt {
+        1.0
     } else {
-        score += (token_overlap(&ct, &tt) * 50.0) as i32;
+        token_overlap(&ct, &tt)
+    };
+    if title_sim < 0.80 {
+        return -100;
     }
 
+    // 2. Artist must genuinely overlap (when target artist is known)
     let ca = normalize_text(&candidate.artists.join(" "));
     let ta = normalize_text(target_artist);
-    if !ta.is_empty() && !ca.is_empty() {
-        if ca.contains(&ta) || ta.contains(&ca) {
-            score += 35;
-        } else {
-            score += (token_overlap(&ca, &ta) * 30.0) as i32;
+    let mut artist_score = 0;
+    if !ta.is_empty() {
+        if ca.is_empty() {
+            return -100;
         }
+        let artist_sim = if ca.contains(&ta) || ta.contains(&ca) {
+            1.0
+        } else {
+            token_overlap(&ca, &ta)
+        };
+        if artist_sim < 0.50 {
+            return -100;
+        }
+        artist_score = (artist_sim * 40.0) as i32;
     }
 
+    // 3. Duration must agree closely (reject wrong versions / remixes / radio edits)
+    let mut dur_score = 0;
     if target_duration > 0 && candidate.duration > 0 {
         let diff = candidate.duration.abs_diff(target_duration);
-        if diff <= 3 {
-            score += 20;
-        } else if diff <= 8 {
-            score += 10;
-        } else if diff > 25 {
-            score -= 30;
+        if diff > 10 {
+            return -100;
         }
+        dur_score = if diff <= 3 { 25 } else { 15 };
     }
+
+    let mut score = (title_sim * 60.0) as i32 + artist_score + dur_score;
 
     if candidate.explicit {
-        score += 4;
+        score += 3;
     }
     if candidate.bitrate_kbps.unwrap_or(0) >= 320 {
-        score += 5;
+        score += 4;
     }
 
-    // Penalize unwanted covers/slowed/karaoke unless explicitly requested
+    // Reject unwanted covers/slowed/karaoke unless explicitly asked for
     let lower_c = candidate.title.to_lowercase();
     let lower_t = target_title.to_lowercase();
-    for bad in ["slowed", "reverb", "karaoke", "8d", "nightcore", "cover", "instrumental", "live"] {
+    for bad in [
+        "slowed",
+        "reverb",
+        "karaoke",
+        "8d",
+        "nightcore",
+        "cover",
+        "instrumental",
+        "remix",
+        "live",
+    ] {
         if lower_c.contains(bad) && !lower_t.contains(bad) {
-            score -= 40;
+            return -100;
         }
     }
 

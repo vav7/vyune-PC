@@ -63,48 +63,24 @@ async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<Cache
         return Some(entry);
     }
 
-    let c_yt = state.http.clone();
-    let yt_id = (track.source == "yt").then(|| track.id.clone());
-
-    let c_sv = state.http.clone();
-    let sv_title = track.title.clone();
-    let sv_artist = track.artists.join(" ");
-    let sv_dur = track.duration;
-    let sv_id = (track.source == "saavn").then(|| track.id.clone());
-
-    let (tx, mut rx) = tokio::sync::mpsc::channel::<CachedStream>(2);
-
-    // Task 1: Direct InnerTube (VISIONOS + cached visitorData)
-    if let Some(vid) = yt_id {
-        let tx1 = tx.clone();
-        tokio::spawn(async move {
-            if let Some(s) = innertube::resolve_audio_stream(&c_yt, &vid).await {
-                let _ = tx1
-                    .send(CachedStream {
-                        url: s.url,
-                        user_agent: Some(s.user_agent),
-                        content_length: s.content_length,
-                        bitrate_kbps: s.bitrate_kbps,
-                        duration_sec: s.duration_sec,
-                        cached_at: Instant::now(),
-                    })
-                    .await;
-            }
-        });
-    }
-
-    // Task 2: Secondary JioSaavn 320 kbps stream (race — whoever finishes first plays!)
-    let tx2 = tx.clone();
-    tokio::spawn(async move {
-        let saavn_hit = if let Some(sid) = sv_id {
-            saavn::get_song_details(&c_sv, &sid).await
+    // For YouTube tracks: ALWAYS try exact InnerTube recording FIRST so JioSaavn can never hijack with a wrong song.
+    // Only fall back to strict-verified JioSaavn if InnerTube fails (or when the track itself originated on Saavn).
+    let winner = if track.source == "yt" {
+        if let Some(s) = innertube::resolve_audio_stream(&state.http, &track.id).await {
+            Some(CachedStream {
+                url: s.url,
+                user_agent: Some(s.user_agent),
+                content_length: s.content_length,
+                bitrate_kbps: s.bitrate_kbps,
+                duration_sec: s.duration_sec,
+                cached_at: Instant::now(),
+            })
         } else {
-            saavn::find_best_match(&c_sv, &sv_title, &sv_artist, sv_dur).await
-        };
-        if let Some(matched) = saavn_hit {
-            if let Some(url) = matched.stream_url {
-                let _ = tx2
-                    .send(CachedStream {
+            let artist = track.artists.join(" ");
+            saavn::find_best_match(&state.http, &track.title, &artist, track.duration)
+                .await
+                .and_then(|matched| {
+                    matched.stream_url.map(|url| CachedStream {
                         url,
                         user_agent: None,
                         content_length: None,
@@ -112,14 +88,23 @@ async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<Cache
                         duration_sec: matched.duration,
                         cached_at: Instant::now(),
                     })
-                    .await;
-            }
+                })
         }
-    });
+    } else {
+        saavn::get_song_details(&state.http, &track.id)
+            .await
+            .and_then(|matched| {
+                matched.stream_url.map(|url| CachedStream {
+                    url,
+                    user_agent: None,
+                    content_length: None,
+                    bitrate_kbps: matched.bitrate_kbps.unwrap_or(320),
+                    duration_sec: matched.duration,
+                    cached_at: Instant::now(),
+                })
+            })
+    }?;
 
-    drop(tx);
-
-    let winner = rx.recv().await?;
     if let Ok(mut map) = state.stream_cache.lock() {
         if map.len() > 256 {
             map.clear();
@@ -514,6 +499,38 @@ fn list_history(state: State<'_, AppState>, limit: Option<usize>) -> Vec<Track> 
     state.db.list_history(limit.unwrap_or(24))
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CacheStats {
+    entries: u64,
+    db_bytes: u64,
+    stream_entries: u64,
+}
+
+#[tauri::command]
+fn get_cache_stats(state: State<'_, AppState>) -> CacheStats {
+    let (entries, db_bytes) = state.db.cache_stats();
+    let stream_entries = state.stream_cache.lock().map(|m| m.len() as u64).unwrap_or(0);
+    CacheStats {
+        entries,
+        db_bytes,
+        stream_entries,
+    }
+}
+
+#[tauri::command]
+fn clear_cache(state: State<'_, AppState>) -> u64 {
+    if let Ok(mut map) = state.stream_cache.lock() {
+        map.clear();
+    }
+    state.db.clear_cache()
+}
+
+#[tauri::command]
+fn clear_history(state: State<'_, AppState>) -> u64 {
+    state.db.clear_history()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let http = Client::builder()
@@ -583,6 +600,9 @@ pub fn run() {
             list_favorites,
             toggle_favorite,
             list_history,
+            get_cache_stats,
+            clear_cache,
+            clear_history,
         ])
         .run(tauri::generate_context!())
         .expect("error while running VYUNE");

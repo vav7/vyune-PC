@@ -396,8 +396,13 @@ pub async fn find_best_match(
     candidates
         .into_iter()
         .filter(|t| t.stream_url.is_some())
-        .max_by_key(|t| score_candidate(t, title, artist, duration))
-        .filter(|t| score_candidate(t, title, artist, duration) >= 45)
+        .map(|t| {
+            let s = score_candidate(&t, title, artist, duration);
+            (s, t)
+        })
+        .filter(|(s, _)| *s >= 90)
+        .max_by_key(|(s, _)| *s)
+        .map(|(_, t)| t)
 }
 
 pub async fn get_album_detail(client: &Client, id: &str) -> Option<AlbumDetail> {

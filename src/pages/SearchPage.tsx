@@ -11,6 +11,12 @@ import { playerStore } from '@/store/player';
 
 const searchCache = new Map<string, SearchResults>();
 const sugCache = new Map<string, RichSuggestions>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('vyune:cache-cleared', () => {
+    searchCache.clear();
+    sugCache.clear();
+  });
+}
 
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();

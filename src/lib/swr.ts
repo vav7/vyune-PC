@@ -31,3 +31,18 @@ export function writeSwr<T>(key: string, data: T, persist = false): void {
     }
   }
 }
+
+export function clearSwr(): void {
+  memory.clear();
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('vyune:swr:')) keys.push(k);
+    }
+    for (const k of keys) localStorage.removeItem(k);
+  } catch {
+    // ignore
+  }
+  window.dispatchEvent(new CustomEvent('vyune:cache-cleared'));
+}

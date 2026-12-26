@@ -20,6 +20,7 @@ import QueuePage from '@/pages/QueuePage';
 import AlbumPage from '@/pages/AlbumPage';
 import ArtistPage from '@/pages/ArtistPage';
 import PlaylistPage from '@/pages/PlaylistPage';
+import SettingsPage from '@/pages/SettingsPage';
 
 function Shell(props: RouteSectionProps) {
   const location = useLocation();
@@ -143,6 +144,7 @@ export default function App() {
       <Route path="/album/:id" component={AlbumPage} />
       <Route path="/artist/:id" component={ArtistPage} />
       <Route path="/playlist/:id" component={PlaylistPage} />
+      <Route path="/settings" component={SettingsPage} />
     </Router>
   );
 }

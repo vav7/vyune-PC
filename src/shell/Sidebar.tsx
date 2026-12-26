@@ -1,6 +1,6 @@
 import { createEffect, onCleanup, onMount } from 'solid-js';
 import { A, useLocation } from '@solidjs/router';
-import { Command, Compass, Heart, Home, ListMusic, Search } from 'lucide-solid';
+import { Command, Compass, Heart, Home, ListMusic, Search, Settings } from 'lucide-solid';
 import { LogoMark } from '@/components/LogoMark';
 import { uiStore } from '@/store/ui';
 
@@ -98,7 +98,18 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div class="border-t border-white/[0.07] p-3">
+      <div class="flex flex-col gap-1.5 border-t border-white/[0.07] p-3">
+        <A
+          href="/settings"
+          class={`flex h-9 items-center gap-2.5 rounded-[8px] px-3 text-[13px] font-medium transition-colors ${
+            isCurrent('/settings')
+              ? 'bg-white/[0.11] font-semibold text-white'
+              : 'text-white/65 hover:bg-white/[0.06] hover:text-white'
+          }`}
+        >
+          <Settings size={16} class={isCurrent('/settings') ? 'text-[#ff475f]' : 'text-current'} />
+          <span>Settings</span>
+        </A>
         <button
           type="button"
           onClick={() => uiStore.setPaletteOpen(true)}

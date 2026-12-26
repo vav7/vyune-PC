@@ -40,6 +40,11 @@ export const api = {
   toggleFavorite: (track: Track) => invoke<boolean>('toggle_favorite', { track }),
   listHistory: (limit = 24) => invoke<Track[]>('list_history', { limit }),
 
+  getCacheStats: () =>
+    invoke<{ entries: number; dbBytes: number; streamEntries: number }>('get_cache_stats'),
+  clearCache: () => invoke<number>('clear_cache'),
+  clearHistory: () => invoke<number>('clear_history'),
+
   onPlaybackState: (cb: (state: PlaybackState) => void): Promise<UnlistenFn> =>
     listen<PlaybackState>('playback:state', (e) => cb(e.payload)),
 };

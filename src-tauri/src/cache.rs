@@ -149,4 +149,35 @@ impl CacheDb {
             })
             .unwrap_or_default()
     }
+
+    pub fn cache_stats(&self) -> (u64, u64) {
+        let entries: u64 = self
+            .conn
+            .lock()
+            .ok()
+            .and_then(|c| c.query_row("SELECT COUNT(*) FROM kv_cache", [], |r| r.get(0)).ok())
+            .unwrap_or(0);
+        let db_path = dirs::data_local_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("VYUNE")
+            .join("vyune.db");
+        let bytes = std::fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
+        (entries, bytes)
+    }
+
+    pub fn clear_cache(&self) -> u64 {
+        let Ok(conn) = self.conn.lock() else {
+            return 0;
+        };
+        let removed = conn.execute("DELETE FROM kv_cache", []).unwrap_or(0) as u64;
+        let _ = conn.execute_batch("VACUUM;");
+        removed
+    }
+
+    pub fn clear_history(&self) -> u64 {
+        let Ok(conn) = self.conn.lock() else {
+            return 0;
+        };
+        conn.execute("DELETE FROM history", []).unwrap_or(0) as u64
+    }
 }

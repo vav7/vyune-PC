@@ -18,6 +18,9 @@ const [lyrics, setLyrics] = createSignal<LyricsPayload | null>(null);
 const [lyricsLoading, setLyricsLoading] = createSignal<boolean>(false);
 
 const prefetched = new Set<string>();
+if (typeof window !== 'undefined') {
+  window.addEventListener('vyune:cache-cleared', () => prefetched.clear());
+}
 let lastVolume = 0.85;
 let lyricsRequestId = 0;
 let initialized = false;
