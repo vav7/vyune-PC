@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createSignal, For, onMount, Show } from 'solid-js';
 import { useSearchParams } from '@solidjs/router';
 import { Search, X } from 'lucide-solid';
 import { MediaCard } from '@/components/MediaCard';
@@ -6,61 +6,117 @@ import { TrackRow } from '@/components/TrackRow';
 import { api } from '@/lib/api';
 import type { SearchResults } from '@/lib/types';
 
+// Tiny in-memory cache for zero-lag repeat searches & instant back-navigation
+const memCache = new Map<string, SearchResults>();
+
 export default function SearchPage() {
   const [params, setParams] = useSearchParams();
-  const [query, setQuery] = createSignal(typeof params.q === 'string' ? params.q : '');
-  const [results, setResults] = createSignal<SearchResults | null>(null);
+  const initialQ = typeof params.q === 'string' ? params.q : '';
+  const [query, setQuery] = createSignal(initialQ);
+  const [results, setResults] = createSignal<SearchResults | null>(
+    initialQ ? memCache.get(initialQ.toLowerCase()) ?? null : null,
+  );
   const [suggestions, setSuggestions] = createSignal<string[]>([]);
   const [loading, setLoading] = createSignal(false);
-  let timer: number | undefined;
-  let reqId = 0;
+
+  let sugTimer: number | undefined;
+  let searchTimer: number | undefined;
+  let searchSeq = 0;
+  let sugSeq = 0;
+
+  const fetchSuggestions = async (q: string) => {
+    const clean = q.trim();
+    if (!clean) {
+      setSuggestions([]);
+      return;
+    }
+    const seq = ++sugSeq;
+    try {
+      const list = await api.getSuggestions(clean);
+      if (seq === sugSeq) setSuggestions(list.slice(0, 6));
+    } catch {
+      // ignore transient errors
+    }
+  };
 
   const runSearch = async (q: string) => {
     const clean = q.trim();
     if (!clean) {
       setResults(null);
-      setSuggestions([]);
+      setLoading(false);
       return;
     }
-    const id = ++reqId;
+    const key = clean.toLowerCase();
+    const cached = memCache.get(key);
+    if (cached) {
+      setResults(cached);
+      setLoading(false);
+      return;
+    }
+
+    const seq = ++searchSeq;
     setLoading(true);
     try {
-      const [res, sug] = await Promise.all([api.searchAll(clean), api.getSuggestions(clean)]);
-      if (id === reqId) {
+      const res = await api.searchAll(clean);
+      if (seq === searchSeq) {
+        memCache.set(key, res);
         setResults(res);
-        setSuggestions(sug.slice(0, 6));
       }
     } catch {
-      if (id === reqId) setResults(null);
+      if (seq === searchSeq) setResults(null);
     } finally {
-      if (id === reqId) setLoading(false);
+      if (seq === searchSeq) setLoading(false);
     }
   };
 
-  createEffect(() => {
-    const initial = typeof params.q === 'string' ? params.q : '';
-    if (initial && initial !== query()) {
-      setQuery(initial);
-      void runSearch(initial);
-    } else if (initial && !results()) {
-      void runSearch(initial);
+  onMount(() => {
+    if (initialQ) {
+      void runSearch(initialQ);
+      void fetchSuggestions(initialQ);
     }
   });
 
   const onInput = (val: string) => {
     setQuery(val);
-    window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      setParams({ q: val || undefined });
+    window.clearTimeout(sugTimer);
+    window.clearTimeout(searchTimer);
+
+    if (!val.trim()) {
+      setSuggestions([]);
+      setResults(null);
+      setLoading(false);
+      setParams({ q: undefined }, { replace: true });
+      return;
+    }
+
+    // Fast autocomplete suggestions (90ms)
+    sugTimer = window.setTimeout(() => void fetchSuggestions(val), 90);
+    // Debounced full search (260ms) — zero redundant URL churn
+    searchTimer = window.setTimeout(() => {
+      setParams({ q: val }, { replace: true });
       void runSearch(val);
-    }, 220);
+    }, 260);
+  };
+
+  const submitQuery = (q: string) => {
+    window.clearTimeout(searchTimer);
+    window.clearTimeout(sugTimer);
+    setQuery(q);
+    setParams({ q: q || undefined }, { replace: true });
+    void runSearch(q);
   };
 
   return (
     <div class="flex flex-col gap-6 px-6 pt-3 pb-28">
       <div class="flex flex-col gap-3">
         <h1 class="text-[28px] font-bold tracking-[-0.03em] text-white">Search</h1>
-        <div class="relative flex h-12 max-w-[560px] items-center gap-3 rounded-full border border-white/14 bg-white/[0.07] px-4 focus-within:border-white/35 focus-within:bg-white/[0.10]">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitQuery(query());
+          }}
+          class="relative flex h-12 max-w-[580px] items-center gap-3 rounded-full border border-white/14 bg-white/[0.07] px-4 transition-colors focus-within:border-white/35 focus-within:bg-white/[0.10]"
+        >
           <Search size={17} class="shrink-0 text-white/55" />
           <input
             type="search"
@@ -70,22 +126,20 @@ export default function SearchPage() {
             autofocus
             class="w-full bg-transparent text-[14.5px] text-white outline-none placeholder:text-white/40"
           />
+          <Show when={loading()}>
+            <span class="size-4 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
+          </Show>
           <Show when={query()}>
             <button
               type="button"
               aria-label="Clear search"
               class="vy-icon-btn !h-7 !w-7"
-              onClick={() => {
-                setQuery('');
-                setParams({ q: undefined });
-                setResults(null);
-                setSuggestions([]);
-              }}
+              onClick={() => onInput('')}
             >
               <X size={14} />
             </button>
           </Show>
-        </div>
+        </form>
 
         <Show when={suggestions().length > 0}>
           <div class="flex flex-wrap gap-2">
@@ -93,12 +147,8 @@ export default function SearchPage() {
               {(s) => (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQuery(s);
-                    setParams({ q: s });
-                    void runSearch(s);
-                  }}
-                  class="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-[12px] text-white/75 transition-colors hover:bg-white/[0.12] hover:text-white"
+                  onClick={() => submitQuery(s)}
+                  class="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-[12px] text-white/75 transition-colors hover:bg-white/[0.14] hover:text-white"
                 >
                   {s}
                 </button>
@@ -108,24 +158,9 @@ export default function SearchPage() {
         </Show>
       </div>
 
-      <Show when={loading()}>
-        <div class="py-12 text-[13px] text-white/50">Searching…</div>
-      </Show>
-
       <Show when={results()}>
         {(data) => (
           <div class="flex flex-col gap-9">
-            <Show when={data().tracks.length > 0}>
-              <section class="flex flex-col gap-2">
-                <h2 class="text-[19px] font-bold tracking-[-0.02em] text-white">Songs</h2>
-                <div class="flex flex-col gap-0.5">
-                  <For each={data().tracks}>
-                    {(track) => <TrackRow track={track} queue={data().tracks} showAlbum />}
-                  </For>
-                </div>
-              </section>
-            </Show>
-
             <Show when={data().artists.length > 0}>
               <section class="flex flex-col gap-3">
                 <h2 class="text-[19px] font-bold tracking-[-0.02em] text-white">Artists</h2>
@@ -137,9 +172,20 @@ export default function SearchPage() {
               </section>
             </Show>
 
+            <Show when={data().tracks.length > 0}>
+              <section class="flex flex-col gap-2">
+                <h2 class="text-[19px] font-bold tracking-[-0.02em] text-white">Songs</h2>
+                <div class="flex flex-col gap-0.5">
+                  <For each={data().tracks}>
+                    {(track) => <TrackRow track={track} queue={data().tracks} showAlbum />}
+                  </For>
+                </div>
+              </section>
+            </Show>
+
             <Show when={data().albums.length > 0}>
               <section class="flex flex-col gap-3">
-                <h2 class="text-[19px] font-bold tracking-[-0.02em] text-white">Albums</h2>
+                <h2 class="text-[19px] font-bold tracking-[-0.02em] text-white">Albums & Singles</h2>
                 <div class="vy-shelf-row">
                   <For each={data().albums}>
                     {(item) => <MediaCard item={item} />}

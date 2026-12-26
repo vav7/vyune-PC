@@ -20,7 +20,7 @@ export const api = {
     invoke<AlbumDetail>('get_album', { id, title, subtitle }),
   getPlaylist: (id: string, source?: string) =>
     invoke<PlaylistDetail>('get_playlist', { id, source }),
-  getArtist: (id: string) => invoke<ArtistDetail>('get_artist', { id }),
+  getArtist: (id: string, name?: string) => invoke<ArtistDetail>('get_artist', { id, name }),
   getGenres: () => invoke<GenreCategory[]>('get_genres'),
   getLyrics: (title: string, artist: string, duration: number) =>
     invoke<LyricsPayload | null>('get_lyrics', { title, artist, duration }),

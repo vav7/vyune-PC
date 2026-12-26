@@ -1,5 +1,5 @@
 import { createResource, For, Show } from 'solid-js';
-import { useParams, useSearchParams } from '@solidjs/router';
+import { A, useParams, useSearchParams } from '@solidjs/router';
 import { Play, Shuffle } from 'lucide-solid';
 import { Artwork } from '@/components/Artwork';
 import { TrackRow } from '@/components/TrackRow';
@@ -27,7 +27,17 @@ export default function AlbumPage() {
                 <span class="text-[11px] font-bold tracking-[0.12em] text-white/50 uppercase">Album</span>
                 <h1 class="text-[32px] leading-tight font-bold tracking-[-0.03em] text-white">{data().title}</h1>
                 <p class="text-[14.5px] text-white/65">
-                  {data().artist}
+                  <Show
+                    when={data().artistId}
+                    fallback={<span>{data().artist}</span>}
+                  >
+                    <A
+                      href={`/artist/${encodeURIComponent(data().artistId!)}?name=${encodeURIComponent(data().artist)}`}
+                      class="font-medium text-white/85 hover:text-white hover:underline"
+                    >
+                      {data().artist}
+                    </A>
+                  </Show>
                   <Show when={data().year}> · {data().year}</Show>
                   {` · ${data().tracks.length} songs`}
                 </p>

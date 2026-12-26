@@ -199,6 +199,7 @@ pub fn map_track(item: &Value) -> Option<Track> {
         source: "saavn".to_string(),
         title,
         artists,
+        artist_ids: vec![],
         album,
         album_id,
         duration,
@@ -424,6 +425,7 @@ pub async fn get_album_detail(client: &Client, id: &str) -> Option<AlbumDetail> 
         title,
         subtitle: artist.clone(),
         artist,
+        artist_id: None,
         year,
         thumb: upscale_image(json["image"].as_str()),
         tracks,
@@ -492,10 +494,14 @@ pub async fn get_artist_detail(client: &Client, id: &str) -> Option<ArtistDetail
         source: "saavn".to_string(),
         name,
         banner: None, // Upgraded by Apple Music HD banner lookup!
+        logo: None,
         thumb: upscale_image(json["image"].as_str()),
         followers,
+        description: None,
         top_tracks,
         albums,
+        singles: vec![],
+        related_artists: vec![],
     })
 }
 

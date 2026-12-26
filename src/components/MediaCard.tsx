@@ -10,7 +10,10 @@ export function MediaCard(props: { item: MediaCardType; width?: number }) {
       const qs = new URLSearchParams({ title: props.item.title, subtitle: props.item.subtitle });
       return `/album/${encodeURIComponent(props.item.id)}?${qs.toString()}`;
     }
-    if (props.item.kind === 'artist') return `/artist/${encodeURIComponent(props.item.id)}`;
+    if (props.item.kind === 'artist') {
+      const qs = new URLSearchParams({ name: props.item.title });
+      return `/artist/${encodeURIComponent(props.item.id)}?${qs.toString()}`;
+    }
     return `/playlist/${encodeURIComponent(props.item.id)}?source=${props.item.source}`;
   };
 

@@ -4,9 +4,11 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub struct Track {
     pub id: String,
-    pub source: String, // "saavn" | "yt" | "local"
+    pub source: String, // "yt" | "saavn" | "local"
     pub title: String,
     pub artists: Vec<String>,
+    #[serde(default)]
+    pub artist_ids: Vec<String>,
     pub album: Option<String>,
     pub album_id: Option<String>,
     pub duration: u64, // seconds
@@ -27,7 +29,7 @@ pub struct MediaCard {
     pub title: String,
     pub subtitle: String,
     pub thumb: Option<String>,
-    pub source: String, // "saavn" | "yt" | "apple"
+    pub source: String, // "yt" | "saavn" | "apple"
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,6 +65,8 @@ pub struct AlbumDetail {
     pub title: String,
     pub subtitle: String,
     pub artist: String,
+    #[serde(default)]
+    pub artist_id: Option<String>,
     pub year: Option<u32>,
     pub thumb: Option<String>,
     pub tracks: Vec<Track>,
@@ -86,10 +90,18 @@ pub struct ArtistDetail {
     pub source: String,
     pub name: String,
     pub banner: Option<String>,
+    #[serde(default)]
+    pub logo: Option<String>,
     pub thumb: Option<String>,
     pub followers: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
     pub top_tracks: Vec<Track>,
     pub albums: Vec<MediaCard>,
+    #[serde(default)]
+    pub singles: Vec<MediaCard>,
+    #[serde(default)]
+    pub related_artists: Vec<MediaCard>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

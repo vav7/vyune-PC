@@ -28,81 +28,62 @@ struct AppState {
 
 #[tauri::command]
 async fn get_home_feed(state: State<'_, AppState>) -> Result<HomeFeed, String> {
-    const CACHE_KEY: &str = "home_feed_v1";
+    const CACHE_KEY: &str = "home_feed_v2";
     if let Some(cached) = state.db.get_cached(CACHE_KEY) {
         if let Ok(feed) = serde_json::from_str::<HomeFeed>(&cached) {
             return Ok(feed);
         }
     }
 
-    let client = &state.http;
-    // Fetch Apple Music global chart songs, Apple top albums, and curated JioSaavn shelves in parallel!
-    let (apple_songs, apple_albums, trending_pl, chill_pl, hindi_pl, pop_tracks) = tokio::join!(
-        apple::fetch_top_songs(client, "us", 16),
-        apple::fetch_top_albums(client, "us", 14),
-        saavn::search_playlists(client, "Top Global Hits", 12),
-        saavn::search_playlists(client, "Late Night Chill", 12),
-        saavn::search_playlists(client, "Bollywood Trending", 12),
-        saavn::search_tracks(client, "Top Global Hits 2026", 16),
+    let c = &state.http;
+    // Direct YouTube Music global charts + Apple Music albums + YTM curated playlists in parallel!
+    let (global_pl, hits_pl, apple_albums, global_playlists, chill_playlists, india_playlists) = tokio::join!(
+        innertube::get_playlist_detail(c, "PLDIoUOhQQPlWc-Kd6TCjTRIl0Z6fSQV0X"),
+        innertube::get_playlist_detail(c, "PLO7-VO1D0_6MlO4UxJWFBUq3U-7zoIBf7"),
+        apple::fetch_top_albums(c, "us", 14),
+        innertube::search_playlists(c, "Top Global Hits", 12),
+        innertube::search_playlists(c, "Late Night Chill", 12),
+        innertube::search_playlists(c, "Trending Bollywood Hits", 12),
     );
 
-    // Resolve Apple Music chart entries to instant 320 kbps JioSaavn tracks in parallel
-    let mut match_handles = Vec::new();
-    for (title, artist, _art) in apple_songs.into_iter().take(12) {
-        let c = client.clone();
-        match_handles.push(tokio::spawn(async move {
-            saavn::find_best_match(&c, &title, &artist, 0).await
-        }));
+    let mut global_tracks = global_pl
+        .map(|p| p.tracks)
+        .filter(|t| !t.is_empty())
+        .or_else(|| hits_pl.map(|p| p.tracks))
+        .unwrap_or_default();
+    global_tracks.truncate(20);
+
+    // Fallback to YTM search if chart playlists returned empty
+    if global_tracks.len() < 6 {
+        global_tracks = innertube::search_songs(c, "global top hits 2026", 16).await;
     }
 
-    let mut global_tracks = Vec::new();
-    for h in match_handles {
-        if let Ok(Some(t)) = h.await {
-            if !global_tracks.iter().any(|x: &Track| x.id == t.id) {
-                global_tracks.push(t);
-            }
-        }
-    }
-
-    if global_tracks.len() < 8 {
-        for t in pop_tracks {
-            if !global_tracks.iter().any(|x: &Track| x.id == t.id) {
-                global_tracks.push(t);
-            }
-            if global_tracks.len() >= 16 {
-                break;
-            }
-        }
-    }
-
-    // Grab Saavn new release albums so clicking any album card opens directly & instantaneously
-    let saavn_albums = saavn::search_albums(client, "2026 hits", 14).await;
-    let new_releases: Vec<MediaCard> = if !saavn_albums.is_empty() {
-        saavn_albums
-    } else {
+    let new_releases: Vec<MediaCard> = if !apple_albums.is_empty() {
         apple_albums
+    } else {
+        innertube::search_albums(c, "new releases 2026", 14).await
     };
 
     let mut shelves = Vec::new();
-    if !trending_pl.is_empty() {
+    if !global_playlists.is_empty() {
         shelves.push(Shelf {
             title: "Global Essentials".to_string(),
-            detail: Some("Curated playlists ready in 320 kbps AAC".to_string()),
-            items: trending_pl,
+            detail: Some("Curated directly from YouTube Music".to_string()),
+            items: global_playlists,
         });
     }
-    if !chill_pl.is_empty() {
+    if !chill_playlists.is_empty() {
         shelves.push(Shelf {
             title: "Late Night & Chill".to_string(),
             detail: Some("Ambient moods for headphones".to_string()),
-            items: chill_pl,
+            items: chill_playlists,
         });
     }
-    if !hindi_pl.is_empty() {
+    if !india_playlists.is_empty() {
         shelves.push(Shelf {
             title: "Trending in India".to_string(),
-            detail: Some("Fresh Bollywood & Indie hits".to_string()),
-            items: hindi_pl,
+            detail: Some("Bollywood, Punjabi & Indie favorites".to_string()),
+            items: india_playlists,
         });
     }
 
@@ -133,7 +114,7 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
         });
     }
 
-    let key = format!("search:{}", q.to_lowercase());
+    let key = format!("search_v2:{}", q.to_lowercase());
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(res) = serde_json::from_str::<SearchResults>(&cached) {
             return Ok(res);
@@ -141,11 +122,12 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
     }
 
     let c = &state.http;
-    let (tracks, albums, playlists, artists) = tokio::join!(
-        saavn::search_tracks(c, &q, 25),
-        saavn::search_albums(c, &q, 12),
-        saavn::search_playlists(c, &q, 12),
-        saavn::search_artists(c, &q, 10),
+    // All 4 YouTube Music InnerTube filtered searches concurrently!
+    let (tracks, artists, albums, playlists) = tokio::join!(
+        innertube::search_songs(c, &q, 20),
+        innertube::search_artists(c, &q, 10),
+        innertube::search_albums(c, &q, 12),
+        innertube::search_playlists(c, &q, 12),
     );
 
     let res = SearchResults {
@@ -155,88 +137,97 @@ async fn search_all(state: State<'_, AppState>, query: String) -> Result<SearchR
         artists,
     };
     if let Ok(json) = serde_json::to_string(&res) {
-        state.db.set_cached(&key, &json, 900);
+        state.db.set_cached(&key, &json, 1200);
     }
     Ok(res)
 }
 
 #[tauri::command]
 async fn get_suggestions(state: State<'_, AppState>, query: String) -> Result<Vec<String>, String> {
-    Ok(innertube::search_suggestions(&state.http, &query).await)
+    let q = query.trim().to_string();
+    if q.is_empty() {
+        return Ok(vec![]);
+    }
+    let key = format!("sug_v2:{}", q.to_lowercase());
+    if let Some(cached) = state.db.get_cached(&key) {
+        if let Ok(list) = serde_json::from_str::<Vec<String>>(&cached) {
+            return Ok(list);
+        }
+    }
+    let list = innertube::search_suggestions(&state.http, &q).await;
+    if !list.is_empty() {
+        if let Ok(json) = serde_json::to_string(&list) {
+            state.db.set_cached(&key, &json, 1800);
+        }
+    }
+    Ok(list)
 }
 
 #[tauri::command]
-async fn get_album(state: State<'_, AppState>, id: String, title: Option<String>, subtitle: Option<String>) -> Result<AlbumDetail, String> {
-    let key = format!("album:{id}");
+async fn get_album(
+    state: State<'_, AppState>,
+    id: String,
+    title: Option<String>,
+    subtitle: Option<String>,
+) -> Result<AlbumDetail, String> {
+    let key = format!("album_v2:{id}");
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(a) = serde_json::from_str::<AlbumDetail>(&cached) {
             return Ok(a);
         }
     }
 
-    let detail = if let Some(d) = saavn::get_album_detail(&state.http, &id).await {
-        if !d.tracks.is_empty() {
-            Some(d)
+    let c = &state.http;
+    let detail = if id.starts_with("MPREb_") || id.starts_with("OLAK5uy_") {
+        innertube::get_album_detail(c, &id).await
+    } else if let Some(sd) = saavn::get_album_detail(c, &id).await.filter(|d| !d.tracks.is_empty()) {
+        Some(sd)
+    } else {
+        // Resolve Apple Music RSS album cards straight on YouTube Music
+        let q = format!("{} {}", title.unwrap_or_default(), subtitle.unwrap_or_default())
+            .trim()
+            .to_string();
+        let found = innertube::search_albums(c, &q, 1).await;
+        if let Some(first) = found.first() {
+            innertube::get_album_detail(c, &first.id).await
         } else {
             None
         }
-    } else {
-        None
-    };
+    }
+    .ok_or_else(|| "Album not found".to_string())?;
 
-    let final_detail = match detail {
-        Some(d) => d,
-        None => {
-            // If coming from an Apple chart card, match by title + artist directly on JioSaavn
-            let q = format!("{} {}", title.unwrap_or_default(), subtitle.unwrap_or_default());
-            let found = saavn::search_albums(&state.http, &q, 1).await;
-            if let Some(first) = found.first() {
-                saavn::get_album_detail(&state.http, &first.id)
-                    .await
-                    .ok_or_else(|| "Album not found".to_string())?
-            } else {
-                return Err("Album not found".to_string());
-            }
-        }
-    };
-
-    if let Ok(json) = serde_json::to_string(&final_detail) {
+    if let Ok(json) = serde_json::to_string(&detail) {
         state.db.set_cached(&key, &json, 3600);
     }
-    Ok(final_detail)
+    Ok(detail)
 }
 
 #[tauri::command]
-async fn get_playlist(state: State<'_, AppState>, id: String, source: Option<String>) -> Result<PlaylistDetail, String> {
-    let key = format!("playlist:{id}");
+async fn get_playlist(
+    state: State<'_, AppState>,
+    id: String,
+    source: Option<String>,
+) -> Result<PlaylistDetail, String> {
+    let key = format!("playlist_v2:{id}");
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(p) = serde_json::from_str::<PlaylistDetail>(&cached) {
             return Ok(p);
         }
     }
 
-    if source.as_deref() == Some("yt") {
-        let pairs = innertube::fetch_playlist_titles(&state.http, &id, 25).await;
-        let mut tracks = Vec::new();
-        for (title, artist) in pairs {
-            if let Some(t) = saavn::find_best_match(&state.http, &title, &artist, 0).await {
-                tracks.push(t);
-            }
-        }
-        let pl = PlaylistDetail {
-            id,
-            source: "yt".to_string(),
-            title: "Playlist".to_string(),
-            subtitle: format!("{} tracks", tracks.len()),
-            thumb: tracks.first().and_then(|t| t.thumb.clone()),
-            tracks,
-        };
-        return Ok(pl);
-    }
+    let c = &state.http;
+    let is_yt = source.as_deref() == Some("yt")
+        || id.starts_with("VL")
+        || id.starts_with("PL")
+        || id.starts_with("RD");
 
-    let detail = saavn::get_playlist_detail(&state.http, &id)
-        .await
-        .ok_or_else(|| "Playlist not found".to_string())?;
+    let detail = if is_yt {
+        innertube::get_playlist_detail(c, &id).await
+    } else {
+        saavn::get_playlist_detail(c, &id).await
+    }
+    .ok_or_else(|| "Playlist not found".to_string())?;
+
     if let Ok(json) = serde_json::to_string(&detail) {
         state.db.set_cached(&key, &json, 1800);
     }
@@ -244,22 +235,54 @@ async fn get_playlist(state: State<'_, AppState>, id: String, source: Option<Str
 }
 
 #[tauri::command]
-async fn get_artist(state: State<'_, AppState>, id: String) -> Result<ArtistDetail, String> {
-    let key = format!("artist:{id}");
+async fn get_artist(
+    state: State<'_, AppState>,
+    id: String,
+    name: Option<String>,
+) -> Result<ArtistDetail, String> {
+    let key = format!("artist_v2:{id}:{}", name.as_deref().unwrap_or(""));
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(a) = serde_json::from_str::<ArtistDetail>(&cached) {
             return Ok(a);
         }
     }
 
-    let mut detail = saavn::get_artist_detail(&state.http, &id)
-        .await
-        .ok_or_else(|| "Artist not found".to_string())?;
+    let c = &state.http;
+    let mut detail = if id.starts_with("UC") {
+        innertube::get_artist_detail(c, &id).await
+    } else if !id.is_empty() && id != "search" {
+        match saavn::get_artist_detail(c, &id).await {
+            Some(sd) => Some(sd),
+            None => {
+                // Fallback to YTM search by name
+                let q = name.unwrap_or_else(|| id.clone());
+                let hits = innertube::search_artists(c, &q, 1).await;
+                if let Some(first) = hits.first() {
+                    innertube::get_artist_detail(c, &first.id).await
+                } else {
+                    None
+                }
+            }
+        }
+    } else if let Some(n) = name.filter(|s| !s.trim().is_empty()) {
+        let hits = innertube::search_artists(c, &n, 1).await;
+        if let Some(first) = hits.first() {
+            innertube::get_artist_detail(c, &first.id).await
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+    .ok_or_else(|| "Artist not found".to_string())?;
 
-    if detail.banner.is_none() {
-        detail.banner = apple::lookup_artist_art(&state.http, &detail.name)
-            .await
-            .or_else(|| detail.thumb.clone());
+    // Upgrade banner with Apple Music HD wide photography
+    let (apple_banner, apple_thumb) = apple::lookup_artist_art(c, &detail.name).await;
+    if let Some(b) = apple_banner {
+        detail.banner = Some(b);
+    }
+    if detail.thumb.is_none() {
+        detail.thumb = apple_thumb;
     }
 
     if let Ok(json) = serde_json::to_string(&detail) {
@@ -299,6 +322,14 @@ async fn get_lyrics(
 #[tauri::command]
 async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), String> {
     let mut resolved = track.clone();
+    let stream_cache_key = format!("stream_v2:{}", resolved.id);
+
+    // Instant replay from SQLite cache (0ms upstream lookup!)
+    if resolved.stream_url.is_none() {
+        if let Some(cached_url) = state.db.get_cached(&stream_cache_key) {
+            resolved.stream_url = Some(cached_url);
+        }
+    }
 
     if resolved.stream_url.is_none() {
         if resolved.source == "saavn" {
@@ -318,14 +349,20 @@ async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), Stri
             {
                 resolved.stream_url = matched.stream_url;
                 resolved.bitrate_kbps = matched.bitrate_kbps;
+                if resolved.duration == 0 {
+                    resolved.duration = matched.duration;
+                }
             }
+        }
+        if let Some(ref u) = resolved.stream_url {
+            state.db.set_cached(&stream_cache_key, u, 3 * 3600);
         }
     }
 
     let url = resolved
         .stream_url
         .clone()
-        .ok_or_else(|| "No playable stream URL found for this track".to_string())?;
+        .ok_or_else(|| "Studio stream not found for this track".to_string())?;
 
     state.db.record_history(&resolved);
     state
@@ -382,7 +419,7 @@ fn list_history(state: State<'_, AppState>, limit: Option<usize>) -> Vec<Track> 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let http = Client::builder()
-        .pool_max_idle_per_host(8)
+        .pool_max_idle_per_host(12)
         .connect_timeout(Duration::from_secs(6))
         .build()
         .expect("failed to build reqwest client");

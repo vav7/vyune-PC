@@ -1,7 +1,8 @@
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
+import { A } from '@solidjs/router';
 import { Heart, Pause, Play, Plus } from 'lucide-solid';
 import { Artwork } from './Artwork';
-import { formatTime, joinArtists } from '@/lib/format';
+import { formatTime } from '@/lib/format';
 import type { Track } from '@/lib/types';
 import { playerStore } from '@/store/player';
 import { libraryStore } from '@/store/library';
@@ -22,6 +23,14 @@ export function TrackRow(props: {
     } else {
       void playerStore.playTrack(props.track, props.queue);
     }
+  };
+
+  const artistHref = (artist: string, idx: number) => {
+    const id = props.track.artistIds?.[idx];
+    if (id && id.startsWith('UC')) {
+      return `/artist/${encodeURIComponent(id)}?name=${encodeURIComponent(artist)}`;
+    }
+    return `/artist/search?name=${encodeURIComponent(artist)}`;
   };
 
   return (
@@ -48,18 +57,51 @@ export function TrackRow(props: {
         </span>
       </button>
 
-      <button type="button" onClick={onPlay} class="flex min-w-0 flex-col items-start text-left">
-        <span class={`flex w-full items-center gap-1.5 truncate text-[13.5px] font-medium ${isActive() ? 'text-[#ff4f62]' : 'text-white/92'}`}>
+      <div class="flex min-w-0 flex-col items-start">
+        <button
+          type="button"
+          onClick={onPlay}
+          class={`flex w-full items-center gap-1.5 truncate text-left text-[13.5px] font-medium ${
+            isActive() ? 'text-[#ff4f62]' : 'text-white/92 hover:text-white'
+          }`}
+        >
           <span class="truncate">{props.track.title}</span>
           <Show when={props.track.explicit}>
             <span class="shrink-0 rounded-[3px] bg-white/15 px-1 text-[9px] font-bold text-white/75">E</span>
           </Show>
-        </span>
-        <span class="w-full truncate text-[12px] text-white/55">{joinArtists(props.track.artists)}</span>
-      </button>
+        </button>
+        <div class="flex w-full items-center gap-1 truncate text-[12px] text-white/55">
+          <For each={props.track.artists.slice(0, 3)}>
+            {(name, i) => (
+              <>
+                <Show when={i() > 0}>
+                  <span>, </span>
+                </Show>
+                <A
+                  href={artistHref(name, i())}
+                  onClick={(e) => e.stopPropagation()}
+                  class="truncate transition-colors hover:text-white hover:underline"
+                >
+                  {name}
+                </A>
+              </>
+            )}
+          </For>
+        </div>
+      </div>
 
       <Show when={props.showAlbum}>
-        <span class="truncate text-[12.5px] text-white/48">{props.track.album ?? ''}</span>
+        <Show
+          when={props.track.albumId}
+          fallback={<span class="truncate text-[12.5px] text-white/48">{props.track.album ?? ''}</span>}
+        >
+          <A
+            href={`/album/${encodeURIComponent(props.track.albumId!)}?title=${encodeURIComponent(props.track.album ?? '')}`}
+            class="truncate text-[12.5px] text-white/48 transition-colors hover:text-white hover:underline"
+          >
+            {props.track.album ?? ''}
+          </A>
+        </Show>
       </Show>
 
       <button

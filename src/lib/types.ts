@@ -3,6 +3,7 @@ export interface Track {
   source: string;
   title: string;
   artists: string[];
+  artistIds?: string[];
   album?: string | null;
   albumId?: string | null;
   duration: number;
@@ -49,6 +50,7 @@ export interface AlbumDetail {
   title: string;
   subtitle: string;
   artist: string;
+  artistId?: string | null;
   year?: number | null;
   thumb?: string | null;
   tracks: Track[];
@@ -68,10 +70,14 @@ export interface ArtistDetail {
   source: string;
   name: string;
   banner?: string | null;
+  logo?: string | null;
   thumb?: string | null;
   followers?: string | null;
+  description?: string | null;
   topTracks: Track[];
   albums: MediaCard[];
+  singles?: MediaCard[];
+  relatedArtists?: MediaCard[];
 }
 
 export interface LyricLine {
