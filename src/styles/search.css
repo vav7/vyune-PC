@@ -63,11 +63,6 @@ html[data-vy-theme='light'] .pc-sidebar {
   background: #ffffff80;
   border-right-color: #0001;
 }
-html[data-vy-theme='light'] .pc-dock {
-  background: rgb(248 248 248 / 0.37);
-  backdrop-filter: blur(17px) saturate(132%) brightness(1.02);
-  border-color: #ffffff72;
-}
 html:not([data-opaque]):not([data-vy-theme='light']) .pc-search-form {
   backdrop-filter: blur(24px) saturate(170%) brightness(0.96);
   background: linear-gradient(155deg, #fff1, transparent 50%), #10101365;

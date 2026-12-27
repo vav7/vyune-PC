@@ -36,38 +36,45 @@ struct AppState {
     http: Client,
     db: Arc<CacheDb>,
     audio: AudioEngine,
-    stream_cache: Arc<Mutex<HashMap<String, CachedStream>>>,
+    stream_cache: Arc<Mutex<HashMap<(String, String), CachedStream>>>,
     play_revision: Mutex<u64>,
 }
 
 async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<CachedStream> {
-    // 1. Instant in-memory hit (0 ms — prefetched on hover or previous track!)
-    if let Ok(map) = state.stream_cache.lock() {
-        if let Some(hit) = map.get(&track.id) {
-            if hit.cached_at.elapsed() < Duration::from_secs(45 * 60) {
-                return Some(hit.clone());
-            }
-        }
-    }
-
-    if let Some(ref url) = track.stream_url {
-        let entry = CachedStream {
+    // A refreshed URL takes precedence over an older prefetch for the same recording.
+    let key = (track.source.clone(), track.id.clone());
+    let winner = if let Some(url) = &track.stream_url {
+        CachedStream {
             url: url.clone(),
             user_agent: None,
             content_length: None,
             bitrate_kbps: track.bitrate_kbps.unwrap_or(320),
             duration_sec: track.duration,
             cached_at: Instant::now(),
-        };
-        if let Ok(mut map) = state.stream_cache.lock() {
-            map.insert(track.id.clone(), entry.clone());
         }
-        return Some(entry);
-    }
+    } else {
+        if let Ok(map) = state.stream_cache.lock() {
+            if let Some(hit) = map.get(&key) {
+                if hit.cached_at.elapsed() < Duration::from_secs(45 * 60) {
+                    return Some(hit.clone());
+                }
+            }
+        }
+        resolve_catalog_stream(state, track).await?
+    };
 
-    // For YouTube tracks: ALWAYS try exact InnerTube recording FIRST so JioSaavn can never hijack with a wrong song.
-    // Only fall back to strict-verified JioSaavn if InnerTube fails (or when the track itself originated on Saavn).
-    let winner = if track.source == "yt" {
+    if let Ok(mut map) = state.stream_cache.lock() {
+        if map.len() >= 256 {
+            map.clear();
+        }
+        map.insert(key, winner.clone());
+    }
+    Some(winner)
+}
+
+async fn resolve_catalog_stream(state: &AppState, track: &Track) -> Option<CachedStream> {
+    // Keep the exact recording ahead of metadata matches.
+    if track.source == "yt" {
         if let Some(s) = innertube::resolve_audio_stream(&state.http, &track.id).await {
             Some(CachedStream {
                 url: s.url,
@@ -105,15 +112,7 @@ async fn resolve_fastest_stream(state: &AppState, track: &Track) -> Option<Cache
                     cached_at: Instant::now(),
                 })
             })
-    }?;
-
-    if let Ok(mut map) = state.stream_cache.lock() {
-        if map.len() > 256 {
-            map.clear();
-        }
-        map.insert(track.id.clone(), winner.clone());
     }
-    Some(winner)
 }
 
 #[tauri::command]
@@ -554,7 +553,7 @@ async fn get_lyrics(
 ) -> Result<Option<LyricsPayload>, String> {
     let provider = provider.as_deref().unwrap_or("");
     let key = format!(
-        "lyrics_v2:{provider}:{}:{}:{duration}",
+        "lyrics_v3:{provider}:{}:{}:{duration}",
         title.to_lowercase(),
         artist.to_lowercase()
     );
@@ -567,7 +566,7 @@ async fn get_lyrics(
     let found = match provider {
         "" => lyrics::fetch_lyrics(&state.http, &title, &artist, duration).await,
         "lrclib" => lyrics::fetch_lrclib(&state.http, &title, &artist, duration).await,
-        "netease" => lyrics::fetch_netease(&state.http, &title, &artist).await,
+        "netease" => lyrics::fetch_netease(&state.http, &title, &artist, duration).await,
         _ => return Err("Unknown native lyrics provider".into()),
     };
     if let Some(ref payload) = found {
@@ -746,23 +745,6 @@ pub fn run() {
                 play_revision: Mutex::new(0),
             });
 
-            if let Some(window) = app.get_webview_window("main") {
-                #[cfg(target_os = "windows")]
-                {
-                    let _ = window_vibrancy::apply_mica(&window, Some(true)).or_else(|_| {
-                        window_vibrancy::apply_acrylic(&window, Some((10, 10, 12, 200)))
-                    });
-                }
-                #[cfg(target_os = "macos")]
-                {
-                    let _ = window_vibrancy::apply_vibrancy(
-                        &window,
-                        window_vibrancy::NSVisualEffectMaterial::HudWindow,
-                        None,
-                        None,
-                    );
-                }
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

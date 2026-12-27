@@ -20,6 +20,7 @@ export const WEB_PROVIDERS = [
   ['kugou', 'KuGou'],
   ['yt', 'YouTube Music'],
 ] as const;
+export type LyricMatch = 'word' | 'line' | 'plain';
 export type ProviderChoice = { id: string; label: string; configured: boolean };
 export const nativeProvider = (id: string) => id === 'lrclib' || id === 'netease';
 export function validatedLyricsOrigin(raw: string): string | null {
@@ -56,7 +57,7 @@ export function lyricQuality(p: LyricsPayload | null): number {
 }
 type WireToken = { text?: unknown; timestamp?: unknown; endtime?: unknown };
 type WireLine = {
-  text?: WireToken[];
+  text?: WireToken[] | string;
   timestamp?: unknown;
   endtime?: unknown;
   section?: boolean;
@@ -73,7 +74,39 @@ type WireResult = {
   };
   ttml?: unknown;
   providers?: ProviderChoice[];
+  available?: { id: string; sync: string }[];
 };
+export function lyricsQuery(track: Track): Track {
+  const clean = (value: string) => value.trim().replace(/\s+/g, ' ');
+  const title = clean(track.title)
+    .replace(
+      /\s*[(\[](?:official\s+)?(?:music\s+video|video|lyric(?:s)?(?:\s+video)?|audio|visualizer|hd|4k)[)\]]/gi,
+      '',
+    )
+    .trim();
+  return {
+    ...track,
+    title: title || track.title,
+    artists: [...new Set(track.artists.map(clean).filter(Boolean))],
+    duration: Number.isFinite(track.duration) ? Math.max(0, Math.round(track.duration)) : 0,
+  };
+}
+
+export function providerMatches(raw: unknown): Record<string, LyricMatch> {
+  const value = raw as WireResult | null;
+  const matches: Record<string, LyricMatch> = {};
+  for (const entry of Array.isArray(value?.available) ? value.available : []) {
+    if (
+      entry &&
+      typeof entry.id === 'string' &&
+      ['syllable', 'word', 'line', 'plain'].includes(entry.sync)
+    ) {
+      matches[entry.id] = entry.sync === 'line' || entry.sync === 'plain' ? entry.sync : 'word';
+    }
+  }
+  return matches;
+}
+
 export function normalizeWebLyrics(
   raw: unknown,
   track: Track,
@@ -92,13 +125,23 @@ export function normalizeWebLyrics(
     : [];
   const p = value?.primary;
   if (!p || !Array.isArray(p.lines) || typeof p.source !== 'string') return { payload: null, providers };
-  const source = p.source,
-    providerId = typeof p.providerId === 'string' ? p.providerId : undefined;
+  const source = p.source.trim();
+  const sameSource = (label: string) => label.toLowerCase() === source.toLowerCase();
+  const providerId =
+    typeof p.providerId === 'string'
+      ? p.providerId
+      : (providers.find((entry) => sameSource(entry.label))?.id ??
+        WEB_PROVIDERS.find(([id, label]) => sameSource(id) || sameSource(label))?.[0]);
   const getText = (l: WireLine) =>
-    Array.isArray(l.text) ? l.text.map((t) => (typeof t?.text === 'string' ? t.text : '')).join('') : '';
+    typeof l.text === 'string'
+      ? l.text
+      : Array.isArray(l.text)
+        ? l.text.map((t) => (typeof t?.text === 'string' ? t.text : '')).join('')
+        : '';
   if (p.isSynced && !p.estimated) {
     const accepted = typeof value?.ttml === 'string' ? readTtml(value.ttml) : null;
-    if (accepted) return { payload: { ...accepted, source, providerId }, providers };
+    if (accepted && (accepted.lines.length > 2 || p.lines.length < 8))
+      return { payload: { ...accepted, source, providerId }, providers };
     const lines = p.lines
       .filter(
         (l) =>

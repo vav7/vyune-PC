@@ -1,4 +1,4 @@
-import { For, Show, type JSX } from 'solid-js';
+import { children, createMemo, For, Show, type JSX } from 'solid-js';
 import { Artwork } from './Artwork';
 import { TrackRow } from './TrackRow';
 import { Play, Shuffle } from './symbols/SfIcons';
@@ -20,21 +20,22 @@ export function ReleaseActions(props: { tracks: Track[] }) {
     <div class="pc-release-actions">
       <button
         type="button"
+        class="pc-release-shuffle pc-control-glass"
+        aria-label="Shuffle"
+        title="Shuffle"
+        disabled={!props.tracks.length}
+        onClick={() => playCollection(props.tracks, true)}
+      >
+        <Shuffle size={21} />
+      </button>
+      <button
+        type="button"
         class="pc-release-play"
         disabled={!props.tracks.length}
         onClick={() => playCollection(props.tracks)}
       >
         <Play size={17} fill="currentColor" />
         Play
-      </button>
-      <button
-        type="button"
-        class="pc-release-shuffle pc-control-glass"
-        disabled={!props.tracks.length}
-        onClick={() => playCollection(props.tracks, true)}
-      >
-        <Shuffle size={17} />
-        Shuffle
       </button>
     </div>
   );
@@ -47,18 +48,50 @@ export function ReleaseDetail(props: {
   tracks: Track[];
   album?: boolean;
 }) {
-  const minutes = () =>
-    Math.floor(props.tracks.reduce((sum, t) => sum + Math.max(0, t.duration || 0), 0) / 60);
+  const credit = children(() => props.credit);
+  // Catalog subtitles can repeat the release type, year and track count.
+  // Keep the original linked artist element intact when present.
+  const byline = createMemo(() => {
+    const value = credit();
+    if (typeof value !== 'string') return value;
+    const parts = value
+      .split(/\s*[•·]\s*/)
+      .filter(
+        (part) =>
+          part &&
+          part !== props.meta &&
+          !/^(?:album|single|ep|playlist|\d+\s+(?:songs?|tracks?|mins?|minutes?|hrs?|hours?)(?:,.*)?)$/i.test(
+            part,
+          ),
+      );
+    return [...new Set(parts)].join(' · ');
+  });
+  const summary = createMemo(() => {
+    const count = props.tracks.length;
+    const seconds = Math.round(props.tracks.reduce((sum, t) => sum + Math.max(0, t.duration || 0), 0));
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    return [
+      props.meta,
+      count ? count + (count === 1 ? ' song' : ' songs') : '',
+      minutes ? minutes + ' min' : '',
+      remainder && count === 1 ? remainder + ' sec' : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
   return (
     <article class="pc-catalog pc-release-detail">
       <header class="pc-release-header">
         <Artwork src={props.thumb} alt={props.title} class="pc-release-cover" priority />
         <div class="pc-release-copy">
           <h1>{props.title}</h1>
-          <div class="pc-release-credit">{props.credit}</div>
-          <Show when={props.meta}>
-            <p class="pc-release-meta">{props.meta}</p>
-          </Show>
+          <div class="pc-release-credit">
+            <Show when={byline()}>{(value) => <span>{value()}</span>}</Show>
+            <Show when={summary()}>
+              <span>{summary()}</span>
+            </Show>
+          </div>
           <ReleaseActions tracks={props.tracks} />
         </div>
       </header>
@@ -75,10 +108,6 @@ export function ReleaseDetail(props: {
               />
             )}
           </For>
-          <p class="pc-release-count">
-            {props.tracks.length} {props.tracks.length === 1 ? 'song' : 'songs'}
-            <Show when={minutes() > 0}>{', ' + minutes() + ' min'}</Show>
-          </p>
         </Show>
       </section>
     </article>

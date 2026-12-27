@@ -1,5 +1,5 @@
 import { createResource, type Accessor } from 'solid-js';
-import { FIELD_SIZE, paletteOf, spatialField } from './mesh';
+import { FIELD_SIZE, paletteOf, spatialField, rasterizeField } from './mesh';
 export const dusk = {
   palette: paletteOf(new Uint8ClampedArray()),
   pixels: spatialField(new Uint8ClampedArray()),
@@ -13,6 +13,7 @@ async function measure(url: string): Promise<ArtworkField> {
   const img = new Image();
   img.crossOrigin = 'anonymous';
   img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
   // Only use the artwork URL already returned by the catalog. No extra provider requests.
   img.src = url;
   try {
@@ -33,15 +34,31 @@ async function measure(url: string): Promise<ArtworkField> {
     canvas.width = canvas.height = FIELD_SIZE;
     const ctx = canvas.getContext('2d');
     if (!ctx) return dusk;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, FIELD_SIZE, FIELD_SIZE);
     const data = ctx.getImageData(0, 0, FIELD_SIZE, FIELD_SIZE).data;
-    const pixels = spatialField(data);
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), FIELD_SIZE, FIELD_SIZE), 0, 0);
+    // Spotlight tiles need just the palette. Defer rasterization until a scene uses this cover.
+    let pixels: Float32Array | undefined;
+    let texture = '';
     return {
       palette: paletteOf(data),
-      pixels,
-      texture: canvas.toDataURL('image/png'),
       source: url,
+      get pixels() {
+        return (pixels ??= spatialField(data));
+      },
+      get texture() {
+        if (!texture) {
+          const size = 320;
+          canvas.width = canvas.height = size;
+          ctx.putImageData(
+            new ImageData(rasterizeField((pixels ??= spatialField(data)), size), size, size),
+            0,
+            0,
+          );
+          texture = canvas.toDataURL('image/png');
+        }
+        return texture;
+      },
     };
   } catch {
     return dusk;
@@ -58,7 +75,7 @@ export function artworkField(url: string): Promise<ArtworkField> {
   if (old) return old;
   const task = measure(url)
     .then((field) => {
-      if (field.texture) cache.set(url, field);
+      if (field.source) cache.set(url, field);
       while (cache.size > 24) cache.delete(cache.keys().next().value!);
       return field;
     })

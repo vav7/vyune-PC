@@ -254,6 +254,10 @@ await page.addInitScript(
               thumb: tracks[1].thumb,
               tracks,
             };
+          case 'get_album_motion':
+            return motionFixture && args.title === 'Glass Shore'
+              ? 'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/fixture/master.m3u8'
+              : null;
           case 'get_artist_motion':
             return motionFixture
               ? {
@@ -471,6 +475,17 @@ try {
     await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).waitFor();
     await page.locator('footer').getByRole('button', { name: 'Pause', exact: true }).waitFor();
     await page.locator('main').evaluate((el) => (el.scrollTop = 0));
+    const seek = page.locator('footer').getByRole('slider', { name: 'Seek position' });
+    const bounds = await seek.boundingBox();
+    assert.ok(bounds.width >= 220 && bounds.height >= 16);
+    await seek.evaluate((el) => {
+      el.value = '12';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await page.waitForFunction(() =>
+      window.__calls.some((c) => c.cmd === 'audio_seek' && c.args.seconds === 12),
+    );
     await snap('home-playing');
   });
   await check('Fullscreen square and separate lyrics', async () => {
@@ -486,6 +501,11 @@ try {
     await page.waitForFunction(
       () => getComputedStyle(document.querySelector('.vy-frame')).opacity === '0',
     );
+    assert.ok(r.width >= 0.44 * page.viewportSize().width);
+    const playButton = page.locator('.pc-stage .pc-play');
+    const play = await playButton.boundingBox();
+    assert.ok(play.width >= 68 && Math.abs(play.width - play.height) < 2);
+    assert.match(await playButton.evaluate((el) => getComputedStyle(el).backdropFilter), /blur/);
     await snap('stage-art');
     const sourceButton = page.getByRole('button', { name: 'Lyrics source' });
     await sourceButton.click();
@@ -493,7 +513,7 @@ try {
     await page.locator('.pc-source-menu').waitFor({ state: 'detached' });
     await sourceButton.click();
     assert.ok(
-      await page.locator('.pc-stage-lyric-tools > small').getByText('Fixture lyrics').isVisible(),
+      await page.locator('.pc-source-trigger').getByText('Fixture lyrics').isVisible(),
     );
     assert.ok(await page.getByRole('button', { name: 'LRCLIB', exact: true }).isEnabled());
     assert.ok(await page.getByRole('button', { name: 'LyricsPlus', exact: true }).isDisabled());
@@ -504,7 +524,18 @@ try {
     await page.waitForFunction(() =>
       document.querySelector('am-lyrics')?.shadowRoot?.querySelector('.lyrics-line'),
     );
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => {
+      const root = document.querySelector('am-lyrics')?.shadowRoot;
+      const active = root?.querySelector('.lyrics-line.active');
+      return active && getComputedStyle(active).filter === 'none' &&
+        getComputedStyle(active).opacity === '1' &&
+        [...root.querySelectorAll('.lyrics-line:not(.active)')].some((line) =>
+          getComputedStyle(line).filter.includes('blur('),
+        );
+    });
     await snap('stage-lyrics');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.getByRole('button', { name: 'Show player controls' }).click();
     const sample =
       '<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="10s" end="14s"><span begin="10s" end="11s">Silver </span><span begin="11s" end="12s">horizons </span><span begin="12s" end="14s">unfold</span></p><p begin="14s" end="18s"><span begin="14s" end="16s">Quiet </span><span begin="16s" end="18s">colors</span></p></div></body></tt>';
@@ -900,6 +931,20 @@ try {
     await page.getByRole('button', { name: 'Open full screen player for Glass Shore' }).click();
     await page.locator('.pc-stage').waitFor();
     await snap('compact-stage');
+    const art = await page.locator('.pc-stage-art').boundingBox();
+    const controls = await page.locator('.pc-stage-right').boundingBox();
+    assert.ok(art.x + art.width < controls.x);
+    assert.ok(controls.x + controls.width <= page.viewportSize().width);
+    assert.ok(evidence.screens.every((s) => s.documentOverflow === 0));
+    if (motionFixture) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.waitForFunction(() => {
+        const video = document.querySelector('.pc-album-motion[data-ready=true] video');
+        return video?.muted && video.currentTime > 0.15 && video.loop;
+      });
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.waitForFunction(() => document.querySelector('.pc-album-motion video')?.paused ?? true);
+    }
     await page.getByRole('button', { name: 'Exit full screen player' }).click();
   });
 } catch (e) {

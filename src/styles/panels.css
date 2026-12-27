@@ -234,17 +234,12 @@
 .pc-side-content .pc-plain-lyrics button:not([aria-current]):not(:hover):not(:focus-visible) {
   opacity: 0.8;
 }
-.pc-dock {
-  transition:
-    left 340ms var(--pc-spring),
-    width 340ms var(--pc-spring);
-}
-html[data-still] :is(.pc-side-panel, .pc-dock) {
+html[data-still] .pc-side-panel {
   transition: none;
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.pc-side-panel, .pc-dock) {
+  .pc-side-panel {
     transition: none;
     animation: none;
   }

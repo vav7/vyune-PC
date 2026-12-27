@@ -6,6 +6,29 @@ import { uiStore } from './ui';
 import { libraryStore } from './library';
 
 const [queue, setQueue] = createSignal<Track[]>([]);
+const [playingFrom, setPlayingFrom] = createSignal('Up Next');
+function queueOrigin() {
+  const query = new URLSearchParams(location.search);
+  const page = location.pathname.split('/')[1];
+  switch (page) {
+    case 'search':
+      return query.get('q') ? 'Search  •  “' + query.get('q') + '”' : 'Search';
+    case 'album':
+      return 'Album';
+    case 'artist':
+      return query.get('name') || 'Artist';
+    case 'playlist':
+      return 'Playlist';
+    case 'favorites':
+      return 'Favorites';
+    case 'browse':
+      return 'Browse';
+    case '':
+      return 'Home';
+    default:
+      return 'Up Next';
+  }
+}
 const [index, setIndex] = createSignal<number>(-1);
 const [status, setStatus] = createSignal<'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'>(
   'idle',
@@ -114,6 +137,7 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
 }
 
 async function playTrack(track: Track, contextQueue?: Track[]) {
+  setPlayingFrom(queueOrigin());
   if (contextQueue && contextQueue.length > 0) {
     const idx = contextQueue.findIndex((t) => t.id === track.id);
     if (idx >= 0) {
@@ -298,6 +322,7 @@ function initListeners() {
 }
 
 export const playerStore = {
+  playingFrom,
   queue,
   index,
   autoplay,

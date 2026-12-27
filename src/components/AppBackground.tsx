@@ -12,6 +12,9 @@ export function AppBackground() {
     () => artistScene() || releaseScene() || playerStore.current()?.thumb || appearance.fallbackArt(),
   );
   const field = useArtworkField(src);
+  // Artwork CDNs can allow display while denying canvas reads. Keep the cover visible
+  // through a bounded, display-only blur in that case.
+  const displayOnly = () => field() === dusk && !artistScene() && !appearance.opaque() && src();
   const artistTexture = createMemo(() => {
     const value = field();
     return value?.source === artistScene() && value.texture ? value.texture : '';
@@ -80,7 +83,7 @@ export function AppBackground() {
     const art = field() ?? dusk;
     const texture = art.texture
       ? 'url("' + art.texture + '")'
-      : 'linear-gradient(130deg,#1c2025,#0d1117)';
+      : 'radial-gradient(ellipse at 22% 18%,#633b61,transparent 74%),radial-gradient(ellipse at 90% 74%,#274764,#141421 82%)';
     if (appearance.still() || systemStill()) {
       clearTimeout(fadeTimer);
       setLayers([texture]);
@@ -132,7 +135,19 @@ export function AppBackground() {
           </div>
         )}
       </Show>
-      <Show when={uiStore.fullscreen() && !appearance.opaque()}>
+      <Show when={displayOnly()} keyed>
+        {(url) => (
+          <div class="vy-cover-diffusion">
+            <img
+              src={url}
+              alt=""
+              referrerPolicy="no-referrer"
+              onError={(e) => (e.currentTarget.hidden = true)}
+            />
+          </div>
+        )}
+      </Show>
+      <Show when={uiStore.fullscreen() && !appearance.opaque() && !!field()?.source}>
         <AmbientSurface
           pixels={(field() ?? dusk).pixels}
           active={visible() && playerStore.playing() && !appearance.still() && !systemStill()}
@@ -159,7 +174,7 @@ export function AppBackground() {
 }
 
 function AmbientSurface(props: {
-  pixels: Uint8Array;
+  pixels: Float32Array;
   active: boolean;
   still: boolean;
   visible: boolean;

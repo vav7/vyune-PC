@@ -62,10 +62,6 @@ html[data-still] .pc-queue-row {
   .pc-sidebar {
     padding-inline: 8px;
   }
-  .pc-dock {
-    gap: 6px;
-    padding-inline: 14px;
-  }
   .pc-feature {
     height: 208px;
   }
@@ -195,16 +191,6 @@ html:not([data-opaque]) .pc-artist-cover-source {
 }
 html[data-opaque] .pc-artist-cover-source {
   opacity: 1;
-}
-html:has(.vy-frame[data-sidebar='hidden']) .pc-dock {
-  left: 50%;
-  width: min(668px, calc(100% - 32px));
-}
-@media (min-width: 1200px) {
-  html:has(.vy-frame[data-panel='open']) .pc-dock {
-    left: calc(50% + var(--sidebar-w) / 2 - var(--panel-w) / 2);
-    width: min(668px, calc(100% - var(--sidebar-w) - var(--panel-w) - 32px));
-  }
 }
 
 html:not([data-opaque]):has(.pc-artist-page) .pc-sidebar {
@@ -341,7 +327,7 @@ html[data-vy-theme='light']
   color: var(--vy-ink);
 }
 html[data-vy-theme='light']
-  :is(.pc-suggestion-row small, .pc-queue-credit small, .pc-queue-row > small, .pc-dock-credit small) {
+  :is(.pc-suggestion-row small, .pc-queue-credit small, .pc-queue-row > small) {
   color: var(--stage-muted, var(--vy-soft));
 }
 html[data-vy-theme='light']
@@ -352,9 +338,6 @@ html[data-vy-theme='light']
   ) {
   background: #00000014;
   box-shadow: none;
-}
-html[data-vy-theme='light'] .pc-dock-idle {
-  color: var(--vy-soft);
 }
 html[data-vy-theme='light'] .pc-settings-dialog select {
   background: #00000008;
@@ -378,9 +361,6 @@ html[data-vy-theme='light'] .pc-artist-banner {
 html[data-vy-theme='light'] .pc-main-pane .pc-feature-play > span :is(svg, path, g) {
   color: #18181b;
 }
-html[data-vy-theme='light'] .pc-dock .pc-control-glass {
-  color: var(--vy-ink);
-}
 html[data-vy-theme='light'] .pc-stage .pc-lyric-source-action[aria-pressed='true'] {
   background: var(--stage-selection);
 }
@@ -389,11 +369,4 @@ html[data-vy-theme='light']:not([data-opaque]) .pc-side-panel.pc-reading-glass {
   background: rgb(247 247 248 / 0.74);
   color: var(--vy-ink);
   border-color: #0002;
-}
-
-@media (min-width: 1200px) {
-  html:has(.vy-frame[data-sidebar='hidden'][data-panel='open']) .pc-dock {
-    left: calc(50% - var(--panel-w) / 2);
-    width: min(668px, calc(100% - var(--panel-w) - 32px));
-  }
 }

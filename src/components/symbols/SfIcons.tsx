@@ -204,9 +204,9 @@ export const AutomaticSymbol = symbol(() => (
 // Original quotation bubble: two readable curved closing quotes and a
 // lower-left speech tail. Shape shared across all lyrics entry points.
 const QUOTE_BUBBLE =
-  'M6.1 3.4h11.8a4.5 4.5 0 0 1 4.5 4.5v6a4.5 4.5 0 0 1-4.5 4.5h-6.9l-4.8 3.2v-3.2h-.1a4.5 4.5 0 0 1-4.5-4.5v-6a4.5 4.5 0 0 1 4.5-4.5Z';
+  'M7.3 3.15h9.4c3.65 0 5.3 1.8 5.3 5.4v4.6c0 3.55-1.7 5.35-5.3 5.35h-5.35l-4.42 3.08c-.68.46-1.3.16-1.3-.61v-2.69C3.2 17.72 2 16.07 2 13.15v-4.6c0-3.6 1.65-5.4 5.3-5.4Z';
 const QUOTE_PAIR =
-  'M9 7.4H6.4v4.5h2.3c-.05 1.2-.75 2.05-2 2.55v1.55c3.05-.6 4.35-2.48 4.35-5.5V9.45A2.05 2.05 0 0 0 9 7.4Zm7 0h-2.6v4.5h2.3c-.05 1.2-.75 2.05-2 2.55v1.55c3.05-.6 4.35-2.48 4.35-5.5V9.45A2.05 2.05 0 0 0 16 7.4Z';
+  'M8.35 7.36c-1.39 0-2.29 1.05-2.29 2.33 0 1.31 1.04 2.24 2.45 2.15-.08.78-.62 1.45-1.56 1.96l.6 1.17c2.22-.83 3.36-2.58 3.36-4.75 0-1.7-.98-2.86-2.56-2.86Zm6.8 0c-1.39 0-2.29 1.05-2.29 2.33 0 1.31 1.04 2.24 2.45 2.15-.08.78-.62 1.45-1.56 1.96l.6 1.17c2.22-.83 3.36-2.58 3.36-4.75 0-1.7-.98-2.86-2.56-2.86Z';
 function QuoteBubbleShape(props: { active: boolean }) {
   // The fill variant's punched quotation marks have the same optical area
   // as the inactive version; no ambiguous square dots or center tail.

@@ -5,7 +5,8 @@ import { Artwork } from '@/components/Artwork';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
 import { Favorite, TrackMenu, Transport, VolumeControl, Scrubber } from '@/components/PlayerControls';
-import { List, LyricsSymbol, Volume2, VyuneMark } from '@/components/symbols/SfIcons';
+import '@/styles/dock.css';
+import { List, LyricsSymbol, Volume2, VolumeX, VyuneMark } from '@/components/symbols/SfIcons';
 export function PlayerBar() {
   const [volumeOpen, setVolumeOpen] = createSignal(false);
   return (
@@ -20,35 +21,39 @@ export function PlayerBar() {
         }
       >
         {(track) => (
-          <div class="pc-dock-credit">
-            <button
-              aria-label={'Open full screen player for ' + track().title}
-              onClick={() => uiStore.setFullscreen(true)}
-            >
-              <Artwork src={track().thumb} alt="" size={38} class="rounded-[8px]" />
-            </button>
-            <span>
-              <strong>
-                <A
-                  href={trackPath(track()) || '#'}
-                  onClick={(e) => {
-                    if (!trackPath(track())) e.preventDefault();
-                  }}
-                >
-                  {track().title}
-                </A>
-              </strong>
-              <small>
-                <For each={track().artists}>
-                  {(name, i) => (
-                    <>
-                      <Show when={i() > 0}>, </Show>
-                      <A href={artistPath(name, track().artistIds?.[i()])}>{name}</A>
-                    </>
-                  )}
-                </For>
-              </small>
-            </span>
+          <div class="pc-dock-media">
+            <div class="pc-dock-credit">
+              <button
+                aria-label={'Open full screen player for ' + track().title}
+                onClick={() => uiStore.setFullscreen(true)}
+              >
+                <Artwork src={track().thumb} alt="" class="pc-dock-cover" />
+              </button>
+              <span>
+                <strong>
+                  <A
+                    href={trackPath(track()) || '#'}
+                    onClick={(e) => {
+                      if (!trackPath(track())) e.preventDefault();
+                    }}
+                  >
+                    {track().title}
+                  </A>
+                </strong>
+                <small>
+                  <For each={track().artists}>
+                    {(name, i) => (
+                      <>
+                        <Show when={i() > 0}>, </Show>
+                        <A href={artistPath(name, track().artistIds?.[i()])}>{name}</A>
+                      </>
+                    )}
+                  </For>
+                </small>
+              </span>
+              <TrackMenu class="pc-dock-options" />
+            </div>
+            <Scrubber />
           </div>
         )}
       </Show>
@@ -61,9 +66,8 @@ export function PlayerBar() {
             aria-pressed={uiStore.sidePanel() === 'lyrics'}
             onClick={() => uiStore.toggleSidePanel('lyrics')}
           >
-            <LyricsSymbol size={21} active={uiStore.sidePanel() === 'lyrics'} />
+            <LyricsSymbol size={23} active={uiStore.sidePanel() === 'lyrics'} />
           </button>
-          <TrackMenu />
         </Show>
         <button
           class="pc-icon"
@@ -75,24 +79,29 @@ export function PlayerBar() {
         </button>
         <div
           class="pc-menu-anchor"
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape' || !volumeOpen()) return;
+            e.stopPropagation();
+            setVolumeOpen(false);
+            e.currentTarget.querySelector('button')?.focus();
+          }}
           onFocusOut={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node)) setVolumeOpen(false);
           }}
         >
           <button
             class="pc-icon"
-            aria-label="Volume and progress"
+            aria-label="Show volume controls"
             aria-expanded={volumeOpen()}
             onClick={() => setVolumeOpen((v) => !v)}
           >
-            <Volume2 size={22} />
+            <Show when={p.muted() || p.volume() === 0} fallback={<Volume2 size={22} />}>
+              <VolumeX size={22} />
+            </Show>
           </button>
           <Show when={volumeOpen()}>
             <div class="pc-volume-pop pc-reading-glass">
               <VolumeControl />
-              <Show when={p.current()}>
-                <Scrubber />
-              </Show>
             </div>
           </Show>
         </div>

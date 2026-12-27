@@ -1,4 +1,4 @@
-import { FIELD_SIZE } from './mesh';
+import { FIELD_SIZE, rasterizeField } from './mesh';
 
 // A single small GPU surface, with analytic flow rather than animated filters.
 export function createAmbientRenderer(canvas: HTMLCanvasElement) {
@@ -10,6 +10,9 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     powerPreference: 'low-power',
   });
   if (!gl) return null;
+  const floatFiltering = !!(
+    gl.getExtension('OES_texture_float') && gl.getExtension('OES_texture_float_linear')
+  );
   const program = gl.createProgram()!;
   const compile = (kind: number, code: string) => {
     const shader = gl.createShader(kind)!;
@@ -38,9 +41,9 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
       uniform float phase; uniform float blend;
       void main(){
         vec2 q=vec2(uv.x,1.-uv.y);
-        vec2 flow=vec2(sin(q.y*5.2+phase)*.13+cos(q.x*3.9-phase*.63)*.075,
-                       cos(q.x*4.6+phase*.81)*.12+sin(q.y*3.7-phase*.52)*.07);
-        vec2 coord=clamp(.5+(q-.5)*.76+flow,0.,1.);
+        vec2 flow = vec2(sin(q.y*4.8+phase), cos(q.x*4.2+phase*.81));
+        flow += .48 * vec2(cos(q.x*3.9-phase*.63), sin(q.y*3.7-phase*.52));
+        vec2 coord = q + flow * (.025 + .31 * q * (1. - q));
         vec3 c=mix(texture2D(previousMap,coord).rgb,texture2D(currentMap,coord).rgb,blend);
         gl_FragColor=vec4(c,1.);
       }`,
@@ -72,8 +75,8 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.uniform1i(gl.getUniformLocation(program, i === 0 ? 'currentMap' : 'previousMap'), i);
   }
-  let current: Uint8Array | undefined;
-  let previous: Uint8Array | undefined;
+  let current: Float32Array | undefined;
+  let previous: Float32Array | undefined;
   let started = 0,
     clock = 0,
     last = 0,
@@ -81,25 +84,27 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     active = false,
     still = false,
     enabled = true;
-  function upload(slot: number, pixels: Uint8Array) {
+  function upload(slot: number, pixels: Float32Array) {
     gl!.activeTexture(gl!.TEXTURE0 + slot);
     gl!.bindTexture(gl!.TEXTURE_2D, textures[slot]);
+    const size = floatFiltering ? FIELD_SIZE : 256;
     gl!.texImage2D(
       gl!.TEXTURE_2D,
       0,
       gl!.RGBA,
-      FIELD_SIZE,
-      FIELD_SIZE,
+      size,
+      size,
       0,
       gl!.RGBA,
-      gl!.UNSIGNED_BYTE,
-      pixels,
+      floatFiltering ? gl!.FLOAT : gl!.UNSIGNED_BYTE,
+      floatFiltering ? pixels : rasterizeField(pixels, size),
     );
   }
   let sizeDirty = true;
   function resizeSurface() {
     const { clientWidth, clientHeight } = canvas;
-    const scale = Math.min(0.6, 760 / Math.max(1, clientWidth, clientHeight));
+    // Preserve edge quality at desktop widths while bounding the fill rate on 4K monitors.
+    const scale = Math.min(1, 1280 / Math.max(1, clientWidth, clientHeight));
     const width = Math.max(1, Math.round(clientWidth * scale));
     const height = Math.max(1, Math.round(clientHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
@@ -130,7 +135,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     }
   }
   return {
-    setPixels(pixels: Uint8Array) {
+    setPixels(pixels: Float32Array) {
       if (current === pixels) return;
       // Collapse interrupted crossfades to the currently dominant field, not a blank frame.
       const prior = current && performance.now() - started < 425 ? (previous ?? current) : current;

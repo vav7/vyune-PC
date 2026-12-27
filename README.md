@@ -3,7 +3,7 @@
 Native desktop rebuild of **VYUNE** built with **Tauri v2 + SolidJS + Tailwind v4 + Rust**.
 
 ## Stack
-- **Shell & Backend:** Tauri v2 + Rust (`tokio`, `reqwest`, `rusqlite`, `symphonia`, `cpal`, `rtrb`, `des`, `window-vibrancy`)
+- **Shell & Backend:** Tauri v2 + Rust (`tokio`, `reqwest`, `rusqlite`, `symphonia`, `cpal`, `rtrb`, `des`)
 - **Frontend:** SolidJS + TypeScript + Tailwind CSS v4 + `@solidjs/router` + `lucide-solid` (built with `bun` + Vite)
 - **Standalone binary:** Core playback runs without a separate web server.
 
@@ -30,17 +30,32 @@ Artist pages show the first six songs while additional albums and singles load. 
 
 Where available, silent artist artwork fills the background. Artwork mode looks up the album directly using Apple catalog metadata. When an HLS presentation lists separate audio tracks, the player opens only the video playlist. Missing or unsupported clips keep the still cover. Choose **Reduce motion** or **Reduce transparency** in Settings to disable motion artwork.
 
+## Now Playing
+
+Select the cover in the bottom player to expand Now Playing. Drag the narrow bar under the title and cover to seek. Use the lower-left speech bubble to switch between the artwork and lyrics. While lyrics are open, select the cover to show or hide playback controls. Use the top handle or Esc to return to the library.
+
+The background takes its colors from the current artwork. The desktop window has an opaque base so other windows cannot show through. **Reduce transparency** replaces translucent controls with solid surfaces. **Reduce motion** also disables the moving background and timed line blur.
+
 ## Timed lyrics
 
-In the full-screen player, choose **Lyrics source → Open timed TTML file** for the current track (up to 2 MB). Choose Lyrics to open focus mode. Click the cover to reveal controls and return to Artwork. **Automatic** clears the session override. Automatic line timings remain line-synced. No word timings are estimated.
+In Now Playing, use the source button in the lower right to choose a provider or **Open timed TTML file** for the current track (up to 2 MB). The menu shows reported matches by timing type. **Automatic** clears the override. A new track starts in automatic mode. Tracks with line timestamps keep line timing.
 
 The on-demand renderer uses [@uimaxbai/am-lyrics 1.11.2](https://github.com/binimum/am-lyrics) under [MPL-2.0](https://www.mozilla.org/MPL/2.0/). The original TTML is supplied directly to the element. The desktop app uses system fonts on Apple devices and bundled Inter Variable on Windows.
 
 ### Local lyrics engine on Windows
 
-With Bun installed and a trusted VyuneHD checkout with its dependencies available, run `bun scripts/install-lyrics.mjs "C:\path\to\VyuneHD"` before launching the desktop app. This builds a separate lookup executable in `%LOCALAPPDATA%\app.vyune.desktop`. The desktop installer excludes this optional executable. Rebuild it after updating the provider engine.
+With Bun installed and a trusted VyuneHD checkout with its dependencies available, run `bun scripts/install-lyrics.mjs "C:\path\to\VyuneHD"` before launching the desktop app. This builds a separate lookup executable in `%LOCALAPPDATA%\app.vyune.desktop`. Rebuild it after updating the provider engine.
 
-The app detects the engine on startup. Each lookup sends track metadata to the selected providers over the internet. The helper exits after each lookup. Disable **Use local lyrics engine** under Lyrics sources to use only the two built-in sources. A configured server takes precedence over the local engine.
+The default installer contains the two native sources. To include your local helper in a personal Windows installer, run the following commands in PowerShell from the desktop checkout.
+
+```powershell
+bun scripts/install-lyrics.mjs "C:\path\to\VyuneHD" --personal-installer
+npm run tauri build -- --bundles nsis --config "$env:TEMP\vyune-lyrics.conf.json"
+```
+
+The installer configuration is generated outside the checkout. The app checks the local data folder first, then the bundled helper. A provider may require additional credentials or have no matching recording.
+
+The app detects the engine on startup. Each lookup sends track metadata to the selected providers over the internet. The helper exits after each lookup. Disable **Use local lyrics engine** under Lyrics sources to use only the two built-in sources. If a configured server is unreachable, the app can fall back to the enabled local engine. Successful extended matches are cached by recording and provider for up to seven days. Provisional line matches expire after three minutes. Misses are retried on the next lookup.
 
 ### Optional lyrics service
 
@@ -50,7 +65,7 @@ Open **Lyrics source** in Artwork mode to choose a provider. Check the connectio
 
 ## Verification
 
-Run `node --test tests/*.test.mjs` with Node 24, `npm run build`, and `cargo check --manifest-path src-tauri/Cargo.toml`. After building, run `node tests/desktop-ui-smoke.mjs` with Playwright and Chromium available. The browser fixture uses mock IPC and local test data.
+Run `node --test tests/*.test.mjs` with Node 24, `bun test tests/lyrics-providers.test.ts`, `npm run build`, and `cargo test --manifest-path src-tauri/Cargo.toml`. After building, run `node tests/desktop-ui-smoke.mjs` with Playwright and Chromium available. The browser fixture uses mock IPC and local test data.
 
 - `VY_PLAYWRIGHT_MODULE` and `VYUNE_CHROMIUM` can point to an existing Playwright module and browser executable.
 - `VY_SMOKE_OUT` sets the screenshot and report directory.

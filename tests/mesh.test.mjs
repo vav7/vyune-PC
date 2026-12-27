@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD_SIZE, spatialField, paletteOf } from '../src/lib/mesh.ts';
+import { FIELD_SIZE, rasterizeField, spatialField, paletteOf } from '../src/lib/mesh.ts';
 const N = FIELD_SIZE;
 function artwork(fn) {
   const data = new Uint8ClampedArray(N * N * 4);
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) data.set([...fn(x, y), 255], (y * N + x) * 4);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) data.set([...fn(x, y), 255], (y * N + x) * 4);
   return data;
 }
 const at = (field, x, y) => Array.from(field.slice((y * N + x) * 4, (y * N + x) * 4 + 3));
@@ -30,7 +29,33 @@ test('neutral and dark covers retain neutral lighting and do not invent a hue', 
 test('light rolloff keeps a uniform cover dimensional, no pixel discontinuity', () => {
   const field = spatialField(artwork(() => [220, 60, 30]));
   assert.notDeepEqual(at(field, 12, 12), at(field, 63, 63));
-  assert.ok(Math.abs(at(field, 30, 30)[0] - at(field, 31, 30)[0]) < 4);
+  assert.ok(Math.abs(at(field, 30, 30)[0] - at(field, 31, 30)[0]) < 4 / 255);
   assert.equal(field.length, N * N * 4);
   assert.match(paletteOf(artwork(() => [220, 60, 30]))[0], /^rgb\(/);
+});
+
+test('diffusion removes alternating detail and keeps fractional color values', () => {
+  const field = spatialField(artwork((x, y) => ((x + y) % 2 ? [255, 255, 255] : [0, 0, 0])));
+  assert.ok(field instanceof Float32Array);
+  assert.ok(field.every((value) => value >= 0 && value <= 1));
+  assert.ok(!Number.isInteger(at(field, 32, 32)[0] * 255));
+  const center = at(field, 32, 32)[0];
+  assert.ok(Math.abs(center - at(field, 33, 32)[0]) < 0.01);
+  assert.ok(Math.abs(center - at(field, 32, 33)[0]) < 0.01);
+});
+
+test('a small color accent survives dark artwork and the final display conversion', () => {
+  const field = spatialField(
+    artwork((x, y) => (Math.hypot(x - 29, y - 35) < 6 ? [238, 58, 38] : [18, 18, 18])),
+  );
+  const size = 320;
+  const rgba = rasterizeField(field, size);
+  assert.equal(rgba.length, size * size * 4);
+  const pos = (175 * size + 145) * 4;
+  assert.ok(rgba[pos] - rgba[pos + 2] > 55);
+  assert.equal(rgba[pos + 3], 255);
+  for (let x = 1; x < size; x++) {
+    const index = (175 * size + x) * 4;
+    assert.ok(Math.abs(rgba[index] - rgba[index - 4]) <= 3);
+  }
 });

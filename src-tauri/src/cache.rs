@@ -25,7 +25,12 @@ impl CacheDb {
             .join("VYUNE");
         std::fs::create_dir_all(&base)?;
         let db_path = base.join("vyune.db");
-        let conn = Connection::open(db_path)?;
+        // Development playback probes must leave library history and favorites untouched.
+        let conn = if cfg!(debug_assertions) && std::env::var_os("VYUNE_EPHEMERAL_DB").is_some() {
+            Connection::open_in_memory()?
+        } else {
+            Connection::open(db_path)?
+        };
 
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;

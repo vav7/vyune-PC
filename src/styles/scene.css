@@ -84,13 +84,13 @@ select {
 .vy-mesh-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(160deg, #1010137a, #0c0c10a0 82%);
+  background: linear-gradient(152deg, rgb(9 10 16 / 46%), rgb(10 9 14 / 57%) 76%);
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
-  background: linear-gradient(115deg, rgb(7 9 13 / 0.24), rgb(7 9 13 / 0.43) 62%, rgb(7 9 13 / 0.46));
+  background: linear-gradient(110deg, rgb(6 8 12 / 20%), rgb(6 8 12 / 40%) 62%, rgb(6 8 12 / 45%));
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-scope='library'] .vy-mesh-shade {
-  background: #ffffffcc;
+  background: rgb(252 252 255 / 77%);
 }
 html[data-opaque] .vy-scene-ambient {
   display: none;
@@ -121,6 +121,21 @@ html[data-still] .vy-mesh-texture {
   }
 }
 
+/* This small surface is blurred once, then enlarged by the compositor. */
+.vy-cover-diffusion {
+  position: absolute;
+  width: 20%;
+  height: 20%;
+  top: 40%;
+  left: 40%;
+  transform: scale(7);
+  opacity: 0.95;
+}
+.vy-cover-diffusion img {
+  width: 100%;
+  height: 100%;
+  filter: blur(clamp(14px, 2.2vmin, 35px)) saturate(155%) brightness(0.85);
+}
 .pc-ambient-gpu {
   position: absolute;
   inset: 0;

@@ -1,0 +1,187 @@
+.pc-dock {
+  --dock-left: var(--sidebar-w);
+  --dock-right: 0px;
+  --dock-size: clamp(58px, 4.45vw, 70px);
+  --dock-cover: calc(var(--dock-size) * 0.62);
+  --dock-muted: color-mix(in srgb, var(--vy-ink) 71%, transparent);
+  position: fixed;
+  bottom: clamp(12px, 1.45vh, 18px);
+  left: calc(50% + (var(--dock-left) - var(--dock-right)) / 2);
+  translate: -50% 0;
+  z-index: 50;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: clamp(11px, 1.05vw, 18px);
+  width: min(clamp(668px, 53vw, 836px), calc(100% - var(--dock-left) - var(--dock-right) - 32px));
+  height: var(--dock-size);
+  border-radius: 999px;
+  padding-inline: clamp(13px, 1.12vw, 19px);
+  color: var(--vy-ink);
+  user-select: none;
+  transition:
+    left 340ms var(--pc-spring),
+    width 340ms var(--pc-spring);
+}
+.vy-frame[data-sidebar='hidden'] ~ .pc-dock {
+  --dock-left: 0px;
+}
+@media (min-width: 1200px) {
+  .vy-frame[data-panel='open'] ~ .pc-dock {
+    --dock-right: var(--panel-w);
+  }
+}
+.pc-dock-glass {
+  background: linear-gradient(160deg, #ffffff0a, transparent 52%), rgb(20 18 22 / 0.68);
+  backdrop-filter: blur(32px) saturate(150%) brightness(0.87);
+  border: 1px solid #ffffff30;
+  box-shadow:
+    0 6px 28px #0002,
+    inset 0 1px 0 #ffffff0c;
+}
+html[data-vy-theme='light'] .pc-dock-glass {
+  background: linear-gradient(160deg, #ffffff6b, transparent), rgb(244 244 247 / 0.73);
+  backdrop-filter: blur(32px) saturate(148%) brightness(1.1);
+  border-color: #ffffffa0;
+  box-shadow:
+    0 5px 23px #281d3919,
+    inset 0 1px 0 #fff8;
+}
+.pc-dock .pc-transport-compact {
+  gap: 1px;
+}
+.pc-dock .pc-transport-compact button {
+  width: calc(var(--dock-size) * 0.58);
+  height: calc(var(--dock-size) * 0.58);
+}
+.pc-dock .pc-transport-compact button:is(:first-child, :last-child) {
+  width: calc(var(--dock-size) * 0.69);
+}
+.pc-dock .pc-transport-compact button[aria-pressed='false'] {
+  color: var(--dock-muted);
+}
+.pc-dock .pc-transport-compact button > svg {
+  width: calc(var(--dock-size) * 0.45);
+  height: auto;
+}
+.pc-dock .pc-transport-compact button[aria-pressed] > svg {
+  width: calc(var(--dock-size) * 0.36);
+}
+.pc-dock-media {
+  min-width: 0;
+  position: relative;
+  height: 100%;
+  display: grid;
+  align-items: center;
+  padding-bottom: calc(var(--dock-size) * 0.11);
+}
+.pc-dock-credit {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.pc-dock-credit > button {
+  flex: none;
+  border-radius: 6px;
+  transition: transform 180ms var(--pc-spring);
+}
+.pc-dock-credit > button:hover {
+  transform: scale(1.05);
+}
+.pc-dock-credit > span {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+.pc-dock-credit strong,
+.pc-dock-credit small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(13px, 1.04vw, 16px);
+  letter-spacing: -0.022em;
+  line-height: 1.23;
+}
+.pc-dock-credit small {
+  font-size: clamp(12px, 0.9vw, 14px);
+  color: var(--dock-muted);
+  font-weight: 530;
+}
+.pc-dock-credit a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.pc-dock-cover {
+  border-radius: 6px;
+  width: var(--dock-cover);
+  aspect-ratio: 1;
+}
+.pc-dock-options {
+  opacity: 0;
+  transition: opacity 160ms;
+}
+.pc-dock-credit:hover .pc-dock-options,
+.pc-dock-options:focus-within {
+  opacity: 1;
+}
+.pc-dock .pc-dock-options .pc-control-glass {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  color: inherit;
+  backdrop-filter: none;
+}
+.pc-dock-media .pc-seek {
+  position: absolute;
+  bottom: -2px;
+  inset-inline: 0;
+}
+.pc-dock-media .pc-seek > div {
+  display: none;
+}
+.pc-dock-media .pc-seek input {
+  --bar-height: 3px;
+  --fill: var(--dock-muted);
+  --rail: color-mix(in srgb, var(--vy-ink) 13%, transparent);
+  height: 18px;
+}
+.pc-dock-media .pc-seek input:is(:hover, :active, :focus-visible) {
+  --bar-height: 5px;
+  --fill: var(--vy-ink);
+}
+.pc-dock-tools {
+  display: flex;
+  align-items: center;
+}
+.pc-dock .pc-icon {
+  width: calc(var(--dock-size) * 0.59);
+  height: calc(var(--dock-size) * 0.59);
+}
+.pc-dock .pc-icon > svg {
+  width: calc(var(--dock-size) * 0.36);
+  height: auto;
+}
+.pc-dock :is(.pc-transport button, .pc-icon):enabled:hover {
+  background-color: color-mix(in srgb, var(--vy-ink) 9%, transparent);
+}
+.pc-dock-idle {
+  display: grid;
+  place-items: center;
+  color: var(--dock-muted);
+}
+.pc-dock-idle svg {
+  width: 27px;
+  height: 27px;
+}
+html[data-still] .pc-dock,
+html[data-still] .pc-dock * {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-dock,
+  .pc-dock * {
+    transition: none;
+  }
+}

@@ -1,4 +1,4 @@
-/* The same Binimum focus typography as VyuneHD; no bundled Apple font binaries. */
+/* Shared typography for the side panel and full-screen lyrics. */
 .pc-lyrics-root {
   --vy-size: 28px;
   --vy-spacing: 24px;
@@ -14,9 +14,9 @@
     sans-serif;
 }
 .pc-lyrics-root[data-large='true'] {
-  --vy-size: clamp(36px, 3.35vw, 50px);
-  --vy-spacing: 32px;
-  padding-inline: 24px;
+  --vy-size: clamp(32px, 3.4vw, 68px);
+  --vy-spacing: clamp(22px, 3.3vh, 42px);
+  padding-inline: 0;
 }
 .pc-am-wrapper,
 .pc-am-host,
@@ -49,8 +49,8 @@
   font-synthesis: none;
   --am-lyrics-highlight-color: var(--pc-lyrics-ink, var(--vy-ink));
   --lyplus-font-size-base: var(--vy-size);
-  --am-lyrics-wide-font-size: 48px;
-  --am-lyrics-compact-font-size: 28px;
+  --am-lyrics-wide-font-size: var(--vy-size);
+  --am-lyrics-compact-font-size: var(--vy-size);
   --am-lyrics-line-height: 1.22;
   --am-lyrics-line-spacing: var(--vy-spacing);
   --am-lyrics-wide-line-spacing: 32px;
@@ -59,14 +59,18 @@
   --am-lyrics-progression-feather: 30px;
   --am-lyrics-glow-radius: 3.5px;
   --am-lyrics-character-rise-peak: -1px;
-  --am-lyrics-blur-past: 1.6px;
-  --am-lyrics-blur-future-1: 0.8px;
-  --am-lyrics-blur-future-2: 1.55px;
-  --am-lyrics-blur-future-3: 2.4px;
+  --am-lyrics-blur-past: 3px;
+  --am-lyrics-blur-future-1: 1.65px;
+  --am-lyrics-blur-future-2: 2.6px;
+  --am-lyrics-blur-future-3: 3.4px;
   --am-lyrics-inactive-scale: 0.98;
-  --am-lyrics-deselected-line-opacity: 0.48;
+  --am-lyrics-deselected-line-opacity: 0.63;
+  --lyplus-inactive-text-opacity: 0.56;
   --am-lyrics-wide-selected-position: 34%;
   --am-lyrics-compact-selected-position: 34%;
+}
+.pc-plain-wrap {
+  container-type: size;
 }
 .pc-plain-lyrics {
   height: 100%;
@@ -74,7 +78,7 @@
   overflow: auto;
   scrollbar-width: none;
   padding: 0 8px;
-  padding-block: 34% 66%;
+  padding-block: 34cqh 66cqh;
 }
 .pc-plain-lyrics button,
 .pc-plain-untimed {
@@ -144,9 +148,15 @@
   display: flex;
   flex-direction: column;
   right: auto;
-  width: 250px;
+  width: min(300px, 72vw);
   max-height: min(580px, 66vh);
   padding: 10px;
+}
+.pc-source-menu .pc-source-quality {
+  font-size: 11px;
+  font-weight: 560;
+  color: var(--stage-muted);
+  margin-left: auto;
 }
 .pc-source-menu strong {
   font-size: 13px;
@@ -165,13 +175,13 @@
   height: auto;
   text-align: start;
   white-space: normal;
-  font-size: 13px;
+  font-size: 14px;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
   padding: 7px 9px;
-  min-height: 34px;
-  border-radius: 8px;
+  min-height: 37px;
+  border-radius: 10px;
 }
 .pc-lyric-source-action[aria-pressed='true'] {
   background: #ffffff17;
@@ -221,7 +231,7 @@
 }
 /* Keep the active text crisp; the haze belongs to distance and edge occlusion. */
 .pc-lyrics-root[data-large='true'] :is(.pc-am-host, .pc-plain-lyrics) {
-  mask-image: linear-gradient(transparent 0%, #000 10%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(transparent, #000 18%, #000 76%, transparent);
 }
 html[data-still] .pc-am-host am-lyrics {
   --am-lyrics-glow-radius: 0px;
@@ -234,7 +244,11 @@ html[data-still] .pc-am-host am-lyrics {
   }
 }
 
-.pc-side-content .pc-plain-lyrics:has(.pc-plain-untimed) {
+.pc-plain-untimed {
+  color: var(--pc-lyrics-ink, var(--vy-ink));
+}
+.pc-lyrics-root .pc-plain-lyrics:has(.pc-plain-untimed) {
+  padding-block: 14vh;
   mask-image: none;
 }
 

@@ -118,19 +118,21 @@ export default function SettingsPage() {
             : ' Leave blank for LRCLIB and NetEase.'}
           <br />
           <span role="status">
-            {playerStore.lyricsServiceStatus() === 'connected'
-              ? playerStore.lyricsOrigin()
-                ? 'Service connected'
-                : 'Local engine connected'
-              : playerStore.lyricsServiceStatus() === 'unavailable'
+            {playerStore.lyricsUsingLocalFallback()
+              ? 'Server unavailable. Using the local engine.'
+              : playerStore.lyricsServiceStatus() === 'connected'
                 ? playerStore.lyricsOrigin()
-                  ? 'Service unavailable. Check the address and server.'
-                  : 'Local engine unavailable. Retry the lookup.'
-                : playerStore.lyricsOrigin()
-                  ? 'Service will be checked on the next track.'
-                  : playerStore.localEngine() && playerStore.useEngine()
-                    ? 'Local engine installed.'
-                    : 'Native sources only.'}
+                  ? 'Service connected'
+                  : 'Local engine connected'
+                : playerStore.lyricsServiceStatus() === 'unavailable'
+                  ? playerStore.lyricsOrigin()
+                    ? 'Service unavailable. Check the address and server.'
+                    : 'Local engine unavailable. Retry the lookup.'
+                  : playerStore.lyricsOrigin()
+                    ? 'Service will be checked on the next track.'
+                    : playerStore.localEngine() && playerStore.useEngine()
+                      ? 'Local engine installed.'
+                      : 'Native sources only.'}
           </span>
         </p>
       </section>

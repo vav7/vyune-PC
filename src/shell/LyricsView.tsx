@@ -142,7 +142,18 @@ export function LyricStrip() {
   });
   return (
     <div class="pc-one-line pc-lyric-strip" aria-live="off">
-      <Show when={line()} keyed fallback={p.lyricsLoading() ? 'Loading lyrics…' : ''}>
+      <Show
+        when={line()}
+        keyed
+        fallback={
+          p.lyricsLoading()
+            ? 'Loading lyrics…'
+            : (p
+                .lyrics()
+                ?.plain?.split('\n')
+                .find((line) => line.trim()) ?? '')
+        }
+      >
         {(l) => (
           <span dir="auto">
             {l.words?.length ? (

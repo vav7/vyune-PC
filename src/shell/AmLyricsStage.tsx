@@ -77,7 +77,7 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
         .lyrics-container:not(.is-unsynced) {padding-block:calc(var(--column-height) * .34) calc(var(--column-height) * .66)}
         .lyrics-container {box-sizing:border-box;height:100%;overflow-y:auto;scrollbar-width:none;
           --lyrics-scroll-padding-top:34%!important;--lyplus-font-size-base:var(--vy-size)!important;
-          --am-lyrics-line-spacing:var(--vy-spacing)!important;--am-lyrics-line-height:1.22!important}
+          --am-lyrics-line-spacing:var(--vy-spacing)!important;--am-lyrics-line-height:1.26!important;--lyplus-inactive-text-opacity:.56!important;--am-lyrics-deselected-line-opacity:.63!important}
         .lyrics-line:not(.lyrics-footer),.lyrics-line-container p {font-weight:700!important;font-synthesis:none;letter-spacing:-.022em}
       `;
       el.shadowRoot?.append(style);

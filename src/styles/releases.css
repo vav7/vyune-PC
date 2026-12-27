@@ -154,82 +154,121 @@
 }
 .pc-release-header {
   display: grid;
-  grid-template-columns: clamp(172px, 25cqw, 260px) minmax(0, 1fr);
-  align-items: end;
-  gap: 28px;
-  padding: 24px 0 12px;
+  grid-template-columns: clamp(172px, 23cqw, 340px) minmax(0, 1fr);
+  gap: clamp(24px, 2.85cqw, 42px);
+  padding-block: 16px clamp(4px, 1.5cqw, 22px);
 }
 .pc-release-cover {
   width: 100%;
   aspect-ratio: 1;
-  border-radius: 14px;
-  box-shadow: 0 12px 34px #0003;
+  align-self: center;
+  border-radius: clamp(10px, 0.9cqw, 14px);
+  box-shadow:
+    0 0 0 1px #ffffff1c,
+    0 12px 30px #0003;
 }
 .pc-release-copy {
   min-width: 0;
-  padding-bottom: 3px;
   display: flex;
   flex-direction: column;
   align-items: start;
-  gap: 8px;
+  padding-top: clamp(10px, 3cqw, 44px);
+  gap: 6px;
 }
 .pc-release-copy h1 {
-  font-size: clamp(26px, 4.3cqw, 44px);
-  line-height: 1.08;
+  font-size: clamp(25px, 2.25cqw, 36px);
+  line-height: 1.13;
   overflow-wrap: anywhere;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.033em;
 }
 .pc-release-credit {
-  font-size: clamp(17px, 2cqw, 23px);
-  color: var(--vy-accent);
-  font-weight: 600;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  font-size: clamp(13px, 1.03cqw, 16px);
+  color: color-mix(in srgb, var(--vy-ink) 71%, transparent);
+  font-weight: 550;
   overflow-wrap: anywhere;
 }
+.pc-release-credit span + span::before {
+  content: '·';
+  margin-inline: 0.36em;
+}
 .pc-release-credit a:hover {
+  color: var(--vy-ink);
   text-decoration: underline;
 }
-.pc-release-meta,
-.pc-release-count {
+.pc-release-meta {
   font-size: 13px;
   color: var(--vy-soft);
 }
 .pc-release-actions {
+  --action-size: clamp(37px, 3cqw, 46px);
+  margin-top: auto;
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 10px;
-  flex-wrap: wrap;
+  gap: 15px;
+  padding-top: 16px;
 }
 .pc-release-actions button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-width: 106px;
-  height: 40px;
+  gap: 9px;
+  height: var(--action-size);
   border-radius: 999px;
-  font-size: 13px;
-  font-weight: 650;
-  padding: 0 20px;
-  transition: scale 0.15s var(--pc-spring);
+  font-size: clamp(14px, 1.16cqw, 18px);
+  font-weight: 610;
+  transition:
+    transform 0.2s var(--pc-spring),
+    background-color 0.18s;
 }
-.pc-release-actions button:active {
-  scale: 0.96;
+.pc-release-actions button:enabled:hover {
+  transform: scale(1.035);
+}
+.pc-release-actions button:enabled:active {
+  transform: scale(0.95);
 }
 .pc-release-play {
-  background: var(--vy-accent);
-  color: #fff;
+  width: clamp(128px, 13cqw, 188px);
+  color: var(--vy-base);
+  background: var(--vy-ink);
 }
 .pc-release-shuffle {
-  background: #ffffff13;
+  width: var(--action-size);
+}
+html[data-vy-theme='light'] .pc-release-shuffle {
+  color: var(--vy-ink);
 }
 .pc-release-tracks {
   border-top: 1px solid var(--vy-line);
 }
 .pc-release-tracks .pc-track-row {
-  border-radius: 0;
-  height: 52px;
-  border-bottom: 1px solid var(--vy-line);
+  height: clamp(52px, 3.75cqw, 60px);
+}
+.pc-release-tracks .pc-track-row + .pc-track-row {
+  border-top: 1px solid var(--vy-line);
+}
+.pc-release-tracks .pc-track-row > div > a {
+  font-size: clamp(13.5px, 1.04cqw, 16px);
+}
+.pc-release-tracks .pc-track-row > div > div,
+.pc-release-tracks .pc-track-row > span:last-child {
+  color: color-mix(in srgb, var(--vy-ink) 68%, transparent);
+  font-size: clamp(12px, 0.98cqw, 15px);
+}
+@media (hover: hover) {
+  .pc-release-tracks .pc-track-row:not(:hover, :focus-within) .vy-icon-btn:not([aria-pressed='true']) {
+    opacity: 0;
+  }
+}
+html[data-still] .pc-release-actions button {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-release-actions button {
+    transition: none;
+  }
 }
 .pc-track-row button[data-numbered='true'] {
   width: 32px;
@@ -250,9 +289,6 @@
 .pc-track-row:focus-within .pc-track-number,
 .pc-track-row button[data-numbered='true']:has(.opacity-100) .pc-track-number {
   opacity: 0;
-}
-.pc-release-count {
-  margin: 18px 12px 0;
 }
 @container (min-width:980px) {
   .pc-artist-overview[data-latest='true'] {

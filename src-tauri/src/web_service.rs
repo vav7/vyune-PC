@@ -63,28 +63,92 @@ pub async fn get_web_lyrics(
     video_id: Option<String>,
     provider: Option<String>,
 ) -> Result<Value, String> {
+    let source = provider.unwrap_or_default();
     let query = [
         ("title", title),
         ("artist", artist),
         ("album", album),
         ("duration", duration.to_string()),
         ("videoId", video_id.unwrap_or_default()),
-        ("source", provider.unwrap_or_default()),
+        ("source", source.clone()),
     ];
-    if origin.is_empty() {
-        return local_lookup(&app, &query).await;
+    use tauri::Manager;
+    let state = app.state::<crate::AppState>();
+    let key = cache_key(&origin, &query);
+    if let Some(raw) = state.db.get_cached(&key) {
+        if let Ok(mut hit) = serde_json::from_str::<Value>(&raw) {
+            if hit.is_object() {
+                hit["cached"] = true.into();
+                return Ok(hit);
+            }
+        }
     }
-    metadata(service_url(&origin, "/api/lyrics")?, &query, 15, 2_500_000).await
+    let mut result = if origin.is_empty() {
+        local_lookup(&app, &query).await?
+    } else {
+        metadata(service_url(&origin, "/api/lyrics")?, &query, 15, 2_500_000).await?
+    };
+    if !result.is_object() {
+        return Err("Invalid lyrics response".into());
+    }
+    result["cached"] = false.into();
+    if reusable_sheet(&result, &source) {
+        let raw = result.to_string();
+        // Give provisional line matches another chance to acquire word timing.
+        let ttl = if result["upgrading"] == true && result["primary"]["isWordSynced"] != true {
+            180
+        } else {
+            7 * 86_400
+        };
+        state.db.set_cached(&key, &raw, ttl);
+        // An automatic match is also valid for an explicit request to the winning source.
+        if source.is_empty() {
+            if let Some(id) = result["primary"]["providerId"].as_str() {
+                let mut named = query;
+                if let Some((_, item)) = named.iter_mut().find(|(key, _)| *key == "source") {
+                    *item = id.to_owned();
+                }
+                state
+                    .db
+                    .set_cached(&cache_key(&origin, &named), &raw, ttl);
+            }
+        }
+    }
+    Ok(result)
+}
+
+fn cache_key(origin: &str, query: &[(&str, String)]) -> String {
+    format!("lyrics_engine_v1:{}", serde_json::json!([origin, query]))
+}
+
+fn reusable_sheet(value: &Value, source: &str) -> bool {
+    let sheet = &value["primary"];
+    let matches = source.is_empty() || sheet["providerId"].as_str() == Some(source);
+    matches
+        && sheet["source"].is_string()
+        && sheet["lines"].as_array().is_some_and(|lines| {
+            lines
+                .iter()
+                .filter(|line| {
+                    line["text"].as_array().is_some_and(|tokens| {
+                        tokens
+                            .iter()
+                            .any(|t| t["text"].as_str().is_some_and(|s| !s.trim().is_empty()))
+                    })
+                })
+                .take(3)
+                .count()
+                == 3
+        })
 }
 
 fn local_engine(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {
     use tauri::Manager;
-    let file = app
-        .path()
-        .app_local_data_dir()
-        .ok()?
-        .join("lyrics-engine.exe");
-    file.is_file().then_some(file)
+    [app.path().app_local_data_dir(), app.path().resource_dir()]
+        .into_iter()
+        .flatten()
+        .map(|dir| dir.join("lyrics-engine.exe"))
+        .find(|file| file.is_file())
 }
 
 #[tauri::command]
@@ -138,4 +202,20 @@ async fn local_lookup(app: &tauri::AppHandle, query: &[(&str, String)]) -> Resul
     tokio::time::timeout(Duration::from_secs(16), run)
         .await
         .map_err(|_| "Lyrics lookup timed out")?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_reuse_nonempty_sheets_for_the_correct_source() {
+        let row = serde_json::json!({"text": [{"text":"fixture"}]});
+        let mut result = serde_json::json!({"primary": {"source":"AMLL", "providerId":"amll","lines":[row,row,row]}});
+        assert!(reusable_sheet(&result, ""));
+        assert!(reusable_sheet(&result, "amll"));
+        assert!(!reusable_sheet(&result, "yt"));
+        result["primary"]["lines"] = serde_json::json!([row, row, {"text":[]}]);
+        assert!(!reusable_sheet(&result, ""));
+        assert!(!reusable_sheet(&Value::Null, ""));
+    }
 }

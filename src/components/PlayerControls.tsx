@@ -1,4 +1,4 @@
-import { createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { playerStore as p } from '@/store/player';
 import { formatTime, formatRemaining } from '@/lib/format';
 import {
@@ -19,16 +19,14 @@ import { uiStore } from '@/store/ui';
 export function Transport(props: { compact?: boolean }) {
   return (
     <div class={props.compact ? 'pc-transport pc-transport-compact' : 'pc-transport'}>
-      <Show when={props.compact}>
-        <button aria-label="Shuffle" aria-pressed={p.shuffle()} onClick={() => p.toggleShuffle()}>
-          <Shuffle size={19} />
-        </button>
-      </Show>
+      <button aria-label="Shuffle" aria-pressed={p.shuffle()} onClick={() => p.toggleShuffle()}>
+        <Shuffle size={19} />
+      </button>
       <button aria-label="Previous" disabled={!p.current()} onClick={() => void p.prev()}>
         <TransportSymbol name="previous" />
       </button>
       <button
-        class="pc-play"
+        class={props.compact ? 'pc-play' : 'pc-play pc-control-glass'}
         aria-label={p.playing() || p.loading() ? 'Pause' : 'Play'}
         disabled={!p.current()}
         onClick={() => void p.toggle()}
@@ -40,13 +38,11 @@ export function Transport(props: { compact?: boolean }) {
       <button aria-label="Next" disabled={!p.current()} onClick={() => void p.next(false)}>
         <TransportSymbol name="next" />
       </button>
-      <Show when={props.compact}>
-        <button aria-label="Repeat" aria-pressed={p.repeat() !== 0} onClick={() => p.cycleRepeat()}>
-          <Show when={p.repeat() === 2} fallback={<Repeat size={19} />}>
-            <Repeat1 size={19} />
-          </Show>
-        </button>
-      </Show>
+      <button aria-label="Repeat" aria-pressed={p.repeat() !== 0} onClick={() => p.cycleRepeat()}>
+        <Show when={p.repeat() === 2} fallback={<Repeat size={19} />}>
+          <Repeat1 size={19} />
+        </Show>
+      </button>
     </div>
   );
 }
@@ -69,6 +65,10 @@ export function Favorite() {
 }
 export function Scrubber() {
   const [drag, setDrag] = createSignal<number | null>(null);
+  createEffect(() => {
+    p.current()?.id;
+    setDrag(null);
+  });
   const pos = () => drag() ?? p.visualPosition(),
     duration = () => p.durationSec() || 0;
   return (
@@ -76,6 +76,8 @@ export function Scrubber() {
       <input
         type="range"
         aria-label="Seek position"
+        aria-valuetext={formatTime(pos()) + ' of ' + formatTime(duration())}
+        onPointerCancel={() => setDrag(null)}
         min={0}
         max={duration() || 1}
         step=".1"
@@ -110,32 +112,12 @@ export function VolumeControl() {
         max="1"
         step=".01"
         aria-label="Volume"
+        aria-valuetext={Math.round(p.volume() * 100) + '%'}
         value={p.volume()}
         style={{ '--range-fill': `${p.volume() * 100}%` }}
         onInput={(e) => void p.setVolume(Number(e.currentTarget.value))}
       />
       <Volume2 size={19} />
-    </div>
-  );
-}
-export function Behavior() {
-  return (
-    <div class="pc-capsule pc-control-glass">
-      <button aria-label="Shuffle" aria-pressed={p.shuffle()} onClick={() => p.toggleShuffle()}>
-        <Shuffle size={23} />
-      </button>
-      <button aria-label="Repeat" aria-pressed={p.repeat() !== 0} onClick={() => p.cycleRepeat()}>
-        <Show when={p.repeat() === 2} fallback={<Repeat size={23} />}>
-          <Repeat1 size={23} />
-        </Show>
-      </button>
-      <button
-        aria-label="AutoPlay"
-        aria-pressed={p.autoplay()}
-        onClick={() => p.setAutoplay(!p.autoplay())}
-      >
-        <span class="pc-infinity">∞</span>
-      </button>
     </div>
   );
 }
@@ -195,6 +177,15 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
             }}
           >
             <List size={20} /> Up Next
+          </button>
+          <button aria-pressed={p.autoplay()} onClick={() => p.setAutoplay(!p.autoplay())}>
+            <span class="pc-infinity" aria-hidden="true">
+              ∞
+            </span>{' '}
+            Autoplay
+            <Show when={p.autoplay()}>
+              <Check size={16} />
+            </Show>
           </button>
           <button
             onClick={() => {

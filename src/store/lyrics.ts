@@ -1,9 +1,11 @@
 import { createSignal, type Accessor } from 'solid-js';
 import { api } from '@/lib/api';
 import type { LyricsPayload, Track } from '@/lib/types';
-import { readTtml } from '@/lib/timedLyrics';
 import {
   WEB_PROVIDERS,
+  lyricsQuery,
+  providerMatches,
+  type LyricMatch,
   nativeProvider,
   normalizeWebLyrics,
   preferLyrics,
@@ -50,22 +52,29 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     'native' | 'checking' | 'connected' | 'unavailable'
   >(lyricsOrigin() ? 'checking' : 'native');
   const [serverProviders, setServerProviders] = createSignal<ProviderChoice[]>([]);
-  const lyricProviders = () =>
-    WEB_PROVIDERS.map(([id, label]) => {
-      const remote = serverProviders().find((p) => p.id === id);
-      return {
-        id,
-        label,
-        configured:
-          nativeProvider(id) || (extendedLyrics() && (remote?.configured ?? id !== 'musixmatch')),
-      };
-    });
+  const [lyricsCached, setLyricsCached] = createSignal(false);
+  const [lyricsUsingLocalFallback, setLyricsUsingLocalFallback] = createSignal(false);
+  const [matches, setMatches] = createSignal<Record<string, LyricMatch>>({});
+  let lastTrack = '';
+  const lyricProviders = () => {
+    const registry = new Map<string, ProviderChoice>(
+      WEB_PROVIDERS.map(([id, label]) => [id, { id, label, configured: id !== 'musixmatch' }]),
+    );
+    for (const item of serverProviders()) registry.set(item.id, item);
+    return [...registry.values()].map(({ id, label, configured }) => ({
+      id,
+      label,
+      configured: nativeProvider(id) || (extendedLyrics() && configured),
+      match: matches()[id],
+    }));
+  };
   function setLyricsOrigin(raw: string) {
     const valid = validatedLyricsOrigin(raw);
     if (valid === null) return false;
     setLyricsOriginSignal(valid);
     localStorage.setItem('vy-lyrics-origin', valid);
     setServerProviders([]);
+    setMatches({});
     setLyricsServiceStatus(valid ? 'checking' : 'native');
     setLyricsSourceSignal('');
     const t = current();
@@ -79,18 +88,34 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     const track = current();
     if (track) void loadLyricsFor(track);
   }
-  async function loadLyricsFor(track: Track) {
+  async function loadLyricsFor(input: Track) {
     const reqId = ++lyricsRequestId;
+    const track = lyricsQuery(input);
+    const key = JSON.stringify([track.source, track.id]);
+    if (key !== lastTrack) {
+      lastTrack = key;
+      setMatches({});
+      // A manually selected source can have no match on the next track.
+      setLyricsSourceSignal('');
+    }
+    setLyricsCached(false);
+    setLyricsUsingLocalFallback(false);
     setLyrics(null);
     setLyricsLoading(true);
     const origin = lyricsOrigin(),
       source = lyricsSource();
     const currentRequest = () => reqId === lyricsRequestId && current()?.id === track.id;
-    const accept = (res: LyricsPayload | null) => {
-      if (!currentRequest() || !res) return;
-      const timed = res.ttml ? readTtml(res.ttml) : null;
-      const next = timed ? { ...res, synced: true, lines: timed.lines } : res;
+    const accept = (next: LyricsPayload | null, cached = false) => {
+      if (!currentRequest() || !next) return;
+      const id = next.providerId || next.source.toLowerCase();
+      const tier: LyricMatch = !next.synced
+        ? 'plain'
+        : next.lines.some((l) => l.words?.length)
+          ? 'word'
+          : 'line';
+      setMatches((old) => ({ ...old, [id]: old[id] === 'word' ? 'word' : tier }));
       if (preferLyrics(next, providerLyrics())) {
+        setLyricsCached(cached);
         setLyrics(next);
         setLyricsLoading(false);
       }
@@ -111,20 +136,30 @@ export function createLyricsStore(current: Accessor<Track | null>) {
       if (!origin && !source) await new Promise((resolve) => setTimeout(resolve, 300));
       if (!currentRequest()) return;
       setLyricsServiceStatus('checking');
+      const lookup = async (endpoint: string) => {
+        const raw = await api.getWebLyrics(endpoint, track, source || undefined);
+        if (!currentRequest()) return;
+        const data = normalizeWebLyrics(raw, track);
+        setLyricsServiceStatus('connected');
+        setLyricsUsingLocalFallback(!!origin && !endpoint);
+        if (data.providers.length) setServerProviders(data.providers);
+        setMatches((old) => ({ ...old, ...providerMatches(raw) }));
+        if (source && data.payload?.providerId !== source) return;
+        accept(data.payload, (raw as { cached?: boolean } | null)?.cached === true);
+      };
       tasks.push(
-        api
-          .getWebLyrics(origin, track, source || undefined)
-          .then((raw) => {
-            if (!currentRequest()) return;
-            setLyricsServiceStatus('connected');
-            const data = normalizeWebLyrics(raw, track);
-            if (data.providers.length) setServerProviders(data.providers);
-            if (source && data.payload?.providerId !== source) return;
-            accept(data.payload);
-          })
-          .catch(() => {
-            if (currentRequest()) setLyricsServiceStatus('unavailable');
-          }),
+        lookup(origin).catch(async () => {
+          if (!currentRequest()) return;
+          if (origin && localEngine() && useEngine()) {
+            try {
+              await lookup('');
+              return;
+            } catch {
+              /* Both endpoints failed. */
+            }
+          }
+          if (currentRequest()) setLyricsServiceStatus('unavailable');
+        }),
       );
     }
     await Promise.allSettled(tasks);
@@ -133,6 +168,10 @@ export function createLyricsStore(current: Accessor<Track | null>) {
 
   function reset() {
     ++lyricsRequestId;
+    lastTrack = '';
+    setMatches({});
+    setLyricsCached(false);
+    setLyricsUsingLocalFallback(false);
     clearLocalLyrics();
     setLyrics(null);
     setLyricsLoading(false);
@@ -148,6 +187,8 @@ export function createLyricsStore(current: Accessor<Track | null>) {
       enableLocalEngine,
       extendedLyrics,
       lyricsServiceStatus,
+      lyricsCached,
+      lyricsUsingLocalFallback,
       setLyricsOrigin,
       lyricsSource,
       chooseLyricsSource,
