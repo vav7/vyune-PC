@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Show } from 'solid-js';
 import { X } from '@/components/symbols/SfIcons';
 import { QueueList } from '@/components/QueueList';
+import { LyricsSourceMenu } from './LyricsSourceMenu';
 import { LyricsView } from './LyricsView';
 import { uiStore } from '@/store/ui';
 import { playerStore as p } from '@/store/player';
@@ -40,8 +41,13 @@ export function SidePanel() {
         </header>
         <div class="pc-side-content" data-mode={mode()}>
           <Show when={mode() === 'lyrics'} fallback={<QueueList compact />}>
-            <LyricsView />
-            <small class="pc-provider-caption">{p.lyrics()?.source || 'Automatic'}</small>
+            <Show
+              when={p.current()}
+              fallback={<p class="pc-lyrics-state">Play a song to see its lyrics.</p>}
+            >
+              <LyricsView />
+              <LyricsSourceMenu />
+            </Show>
           </Show>
         </div>
       </aside>

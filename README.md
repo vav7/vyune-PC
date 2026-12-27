@@ -61,7 +61,7 @@ The app detects the engine on startup. Each lookup sends track metadata to the s
 
 LRCLIB and NetEase work directly. To use the wider provider list, open **Settings → Cache and history → Lyrics sources**, enter the HTTPS origin of your VyuneHD service or a local address such as `http://127.0.0.1:3000`, then select **Save**. The service receives track metadata and recording identifiers for lyrics. Clear the address and save to disconnect.
 
-Open **Lyrics source** in Artwork mode to choose a provider. Check the connection status in Settings after loading a track. The available sources depend on the connected server and its credentials. Automatic selection can replace a line-synced result when better timing arrives. Word highlighting uses timed TTML spans or valid word intervals supplied by the service. Missing or overlapping word intervals fall back to line timing.
+Use **Lyrics source** at the bottom of the Lyrics panel or in Now Playing to choose a provider. The panel waits for a song before offering a lookup. Check the connection status in Settings after loading a track. The available sources depend on the connected server and its credentials. Automatic selection can replace a line-synced result when better timing arrives. Word highlighting uses timed TTML spans or valid word intervals supplied by the service. Missing or overlapping word intervals fall back to line timing.
 
 ## Verification
 

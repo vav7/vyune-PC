@@ -105,10 +105,19 @@
   margin-bottom: 12px;
   gap: 4px;
 }
-.pc-provider-caption {
-  text-align: center;
-  font-size: 12px;
-  color: var(--vy-soft);
+.pc-side-content .pc-source-trigger {
+  min-height: 36px;
+  color: var(--vy-ink);
+}
+.pc-side-content .pc-source-menu {
+  width: 100%;
+  max-height: min(540px, calc(100vh - 245px));
+  color: var(--vy-ink);
+  background: color-mix(in srgb, var(--vy-base) 94%, transparent);
+  border-radius: 16px;
+}
+.pc-side-content .pc-lyric-source-action:is([aria-pressed='true'], :enabled:hover) {
+  background: color-mix(in srgb, var(--vy-ink) 10%, transparent);
 }
 .pc-settings-dialog {
   position: fixed;

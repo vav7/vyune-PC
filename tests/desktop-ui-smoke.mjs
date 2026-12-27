@@ -470,6 +470,15 @@ try {
     await toggle.click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
   });
+  await check('Empty lyrics panel waits for a song', async () => {
+    await page.getByRole('button', { name: 'Toggle queue panel' }).click();
+    const panel = page.locator('.pc-side-panel');
+    await panel.getByRole('button', { name: 'Lyrics', exact: true }).click();
+    await panel.getByText('Play a song to see its lyrics.').waitFor();
+    assert.equal(await panel.getByRole('button', { name: 'Retry lyrics' }).count(), 0);
+    await panel.getByRole('button', { name: 'Close side panel' }).click();
+    await panel.waitFor({ state: 'detached' });
+  });
   await check('Native event mock and compact dock', async () => {
     await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
     await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).waitFor();
@@ -508,6 +517,7 @@ try {
     assert.match(await playButton.evaluate((el) => getComputedStyle(el).backdropFilter), /blur/);
     await snap('stage-art');
     const sourceButton = page.getByRole('button', { name: 'Lyrics source' });
+    assert.ok((await sourceButton.boundingBox()).width > 100);
     await sourceButton.click();
     await page.keyboard.press('Escape');
     await page.locator('.pc-source-menu').waitFor({ state: 'detached' });
@@ -609,6 +619,16 @@ try {
     assert.match(await panel.evaluate(el => getComputedStyle(el).backdropFilter), /blur/);
     assert.notEqual(await page.locator('.pc-side-panel .pc-plain-lyrics').evaluate(el => getComputedStyle(el).maskImage), 'none');
     await snap('dark-side-lyrics');
+    const source = panel.getByRole('button', { name: 'Lyrics source' });
+    await source.click();
+    await panel.getByRole('button', { name: 'LRCLIB', exact: true }).waitFor();
+    const menu = await panel.locator('.pc-source-menu').boundingBox();
+    const bounds = await panel.boundingBox();
+    assert.ok(menu.x >= bounds.x && menu.x + menu.width <= bounds.x + bounds.width);
+    assert.ok(menu.y > bounds.y);
+    await snap('side-sources');
+    await page.keyboard.press('Escape');
+    await panel.locator('.pc-source-menu').waitFor({ state: 'detached' });
     await toggle.click();
     assert.equal(await panel.getAttribute('data-open'), 'false');
     assert.equal(await panel.evaluate(el => el.inert), true);

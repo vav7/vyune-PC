@@ -344,29 +344,9 @@ html[data-vy-theme='light'] .pc-stage {
 .pc-stage .pc-icon,
 .pc-stage .pc-source-trigger {
   height: var(--control-size);
+}
+.pc-stage .pc-icon {
   width: var(--control-size);
-}
-.pc-stage .pc-source-trigger {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-  max-width: 235px;
-  padding-inline: 15px;
-  font-size: 13px;
-  font-weight: 640;
-  border-radius: 99px;
-}
-.pc-source-trigger > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pc-source-trigger svg {
-  flex: none;
-}
-.pc-source-trigger[aria-expanded='false'] svg:last-child {
-  rotate: 180deg;
 }
 .pc-stage .pc-source-menu {
   right: 0;
