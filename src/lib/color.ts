@@ -1,6 +1,11 @@
 import { createResource, type Accessor } from 'solid-js';
-import { paletteOf } from './mesh';
-export const dusk = { palette: paletteOf(new Uint8ClampedArray()) };
+import { FIELD_SIZE, paletteOf, spatialField } from './mesh';
+export const dusk = {
+  palette: paletteOf(new Uint8ClampedArray()),
+  pixels: spatialField(new Uint8ClampedArray()),
+  texture: '',
+  source: null as string | null,
+};
 type ArtworkField = typeof dusk;
 const cache = new Map<string, ArtworkField>();
 const pending = new Map<string, Promise<ArtworkField>>();
@@ -25,11 +30,19 @@ async function measure(url: string): Promise<ArtworkField> {
       );
     });
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 32;
+    canvas.width = canvas.height = FIELD_SIZE;
     const ctx = canvas.getContext('2d');
     if (!ctx) return dusk;
-    ctx.drawImage(img, 0, 0, 32, 32);
-    return { palette: paletteOf(ctx.getImageData(0, 0, 32, 32).data) };
+    ctx.drawImage(img, 0, 0, FIELD_SIZE, FIELD_SIZE);
+    const data = ctx.getImageData(0, 0, FIELD_SIZE, FIELD_SIZE).data;
+    const pixels = spatialField(data);
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels), FIELD_SIZE, FIELD_SIZE), 0, 0);
+    return {
+      palette: paletteOf(data),
+      pixels,
+      texture: canvas.toDataURL('image/png'),
+      source: url,
+    };
   } catch {
     return dusk;
   }
@@ -45,7 +58,7 @@ export function artworkField(url: string): Promise<ArtworkField> {
   if (old) return old;
   const task = measure(url)
     .then((field) => {
-      cache.set(url, field);
+      if (field.texture) cache.set(url, field);
       while (cache.size > 24) cache.delete(cache.keys().next().value!);
       return field;
     })

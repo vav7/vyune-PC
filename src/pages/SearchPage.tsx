@@ -1,3 +1,4 @@
+import { ShelfRail } from '@/components/ShelfRail';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, on, Show } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Search, X } from '@/components/symbols/SfIcons';
@@ -355,9 +356,9 @@ export default function SearchPage() {
                     <Show when={items.length && (filter() === 'All' || filter() === name)}>
                       <section>
                         <h2>{name}</h2>
-                        <div class="pc-shelf">
+                        <ShelfRail label={name}>
                           <For each={items}>{(item) => <MediaCard item={item} />}</For>
-                        </div>
+                        </ShelfRail>
                       </section>
                     </Show>
                   )}

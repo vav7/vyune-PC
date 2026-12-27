@@ -47,7 +47,7 @@
   font-weight: 700;
   letter-spacing: -0.022em;
   font-synthesis: none;
-  --am-lyrics-highlight-color: #fff;
+  --am-lyrics-highlight-color: var(--pc-lyrics-ink, var(--vy-ink));
   --lyplus-font-size-base: var(--vy-size);
   --am-lyrics-wide-font-size: 48px;
   --am-lyrics-compact-font-size: 28px;
@@ -81,7 +81,7 @@
   display: block;
   white-space: pre-wrap;
   text-align: start;
-  color: rgba(255, 255, 255, 0.48);
+  color: var(--pc-lyrics-inactive, var(--vy-soft));
   font-size: var(--vy-size);
   font-weight: 700;
   line-height: 1.22;
@@ -89,10 +89,13 @@
   font-synthesis: none;
   margin-bottom: var(--vy-spacing);
   overflow-wrap: anywhere;
-  transition: color 0.2s;
+  transition:
+    color 240ms,
+    opacity 240ms,
+    filter 240ms;
 }
 .pc-plain-lyrics button:is([aria-current], :hover, :focus-visible) {
-  color: white;
+  color: var(--pc-lyrics-ink, var(--vy-ink));
 }
 .pc-follow-lyrics {
   position: absolute;
@@ -107,7 +110,7 @@
   align-self: center;
   margin: auto;
   text-align: center;
-  color: rgba(255, 255, 255, 0.65);
+  color: var(--pc-lyrics-muted, var(--vy-soft));
   font-size: 14px;
 }
 .pc-lyric-strip {
@@ -120,20 +123,11 @@
 .pc-lyric-strip .pc-word {
   background: linear-gradient(
     var(--word-direction, to right),
-    white var(--fill, 0%),
-    rgba(255, 255, 255, 0.38) calc(var(--fill, 0%) + 12%)
+    var(--pc-lyrics-ink, var(--vy-ink)) var(--fill, 0%),
+    var(--pc-lyrics-inactive, var(--vy-soft)) calc(var(--fill, 0%) + 12%)
   );
   background-clip: text;
   color: transparent;
-}
-.pc-source-menu .pc-lyric-source-action {
-  display: block;
-  width: 100%;
-  height: auto;
-  padding: 10px 8px;
-  text-align: start;
-  white-space: normal;
-  font-size: 13px;
 }
 @media (max-width: 900px) {
   .pc-lyrics-root[data-large='true'] {
@@ -147,11 +141,15 @@
   --word-direction: to left;
 }
 .pc-source-menu {
+  display: flex;
+  flex-direction: column;
+  right: auto;
   width: 250px;
   max-height: min(580px, 66vh);
   padding: 10px;
 }
 .pc-source-menu strong {
+  font-size: 13px;
   display: block;
   padding: 4px 8px 7px;
 }
@@ -163,6 +161,11 @@
 }
 .pc-source-menu .pc-lyric-source-action {
   display: flex;
+  width: 100%;
+  height: auto;
+  text-align: start;
+  white-space: normal;
+  font-size: 13px;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -172,7 +175,7 @@
 }
 .pc-lyric-source-action[aria-pressed='true'] {
   background: #ffffff17;
-  color: #fff;
+  color: inherit;
 }
 .pc-lyric-source-action:not(:disabled):hover {
   background: #ffffff12;
@@ -184,7 +187,7 @@
 .pc-source-menu small {
   display: block;
   padding: 6px 8px;
-  color: #ffffffa0;
+  color: var(--stage-muted, var(--vy-soft));
   line-height: 1.4;
 }
 .pc-settings-section {
@@ -228,5 +231,24 @@ html[data-still] .pc-am-host am-lyrics {
   .pc-am-host am-lyrics {
     --am-lyrics-glow-radius: 0px;
     --am-lyrics-character-rise-peak: 0px;
+  }
+}
+
+.pc-side-content .pc-plain-lyrics:has(.pc-plain-untimed) {
+  mask-image: none;
+}
+
+/* The active line is never blurred. Distant timed lines soften into the edge haze. */
+.pc-plain-lyrics button[data-distance='far']:not([aria-current]):not(:hover):not(:focus-visible) {
+  filter: blur(0.65px);
+}
+html[data-still] .pc-plain-lyrics button {
+  filter: none !important;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-plain-lyrics button {
+    filter: none !important;
+    transition: none;
   }
 }

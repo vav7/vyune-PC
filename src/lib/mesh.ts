@@ -1,45 +1,96 @@
+export const FIELD_SIZE = 64;
+const N = FIELD_SIZE;
+const linear = Array.from({ length: 256 }, (_, i) =>
+  i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4,
+);
+const gamma = (v: number) => 255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+const clamp = (x: number, lo = 0, hi = N - 1) => Math.max(lo, Math.min(hi, x));
+const luminance = (r: number, g: number, b: number) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+// Keep each region's colour and luminance; make light limits independent of hue.
+export function spatialField(data: Uint8ClampedArray): Uint8Array {
+  const pixels = new Float32Array(N * N * 3);
+  let maxChroma = 0;
+  for (let i = 0; i < N * N; i++) {
+    const a = (data[i * 4 + 3] ?? 0) / 255;
+    const r = (linear[data[i * 4]] ?? 0.008) * a,
+      g = (linear[data[i * 4 + 1]] ?? 0.012) * a,
+      b = (linear[data[i * 4 + 2]] ?? 0.018) * a;
+    const l = luminance(r, g, b);
+    const c = Math.max(r, g, b) - Math.min(r, g, b);
+    maxChroma = Math.max(maxChroma, c);
+    const factor = 0.43 + 0.3 / (1 + 3 * l);
+    pixels[i * 3] = r * factor;
+    pixels[i * 3 + 1] = g * factor;
+    pixels[i * 3 + 2] = b * factor;
+  }
+  // Three separable box convolutions approximate a broad Gaussian in O(N²).
+  let src = pixels;
+  for (const radius of [5, 7, 8]) {
+    for (const vertical of [false, true]) {
+      const out = new Float32Array(src.length);
+      const count = radius * 2 + 1;
+      for (let line = 0; line < N; line++) {
+        const at = (i: number) => (vertical ? clamp(i) * N + line : line * N + clamp(i)) * 3;
+        let r = 0,
+          g = 0,
+          b = 0;
+        for (let i = -radius; i <= radius; i++) {
+          const j = at(i);
+          r += src[j];
+          g += src[j + 1];
+          b += src[j + 2];
+        }
+        for (let i = 0; i < N; i++) {
+          const j = at(i);
+          out[j] = r / count;
+          out[j + 1] = g / count;
+          out[j + 2] = b / count;
+          const leave = at(i - radius),
+            enter = at(i + radius + 1);
+          r += src[enter] - src[leave];
+          g += src[enter + 1] - src[leave + 1];
+          b += src[enter + 2] - src[leave + 2];
+        }
+      }
+      src = out;
+    }
+  }
+  // A neutral cover stays neutral. A uniform colour still has a gentle light falloff.
+  const result = new Uint8Array(N * N * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x,
+        j = i * 3;
+      const l = luminance(src[j], src[j + 1], src[j + 2]);
+      const light = 0.66 + 0.34 * Math.exp(-((x / N - 0.2) ** 2 + (y / N - 0.28) ** 2) * 3);
+      for (let c = 0; c < 3; c++) {
+        const v = Math.max(0, l + (src[j + c] - l) * (maxChroma > 0.03 ? 1.17 : 1));
+        result[i * 4 + c] = clamp(gamma(0.008 + v * light), 0, 255);
+      }
+      result[i * 4 + 3] = 255;
+    }
+  return result;
+}
+
 export function paletteOf(data: Uint8ClampedArray) {
-  const bins = Array.from({ length: 24 }, (_, i) => ({ h: i * 15, weight: 0 }));
-  const linear = Array.from({ length: 256 }, (_, i) =>
-    i <= 10 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4,
-  );
+  let r = 0,
+    g = 0,
+    b = 0,
+    w = 0;
   for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 192) continue;
-    const r = linear[data[i]],
-      g = linear[data[i + 1]],
-      b = linear[data[i + 2]];
-    const l = Math.cbrt(0.412222 * r + 0.536333 * g + 0.051446 * b);
-    const m = Math.cbrt(0.211903 * r + 0.6807 * g + 0.107397 * b);
-    const s = Math.cbrt(0.088302 * r + 0.281719 * g + 0.629979 * b);
-    const L = 0.210454 * l + 0.793618 * m - 0.004072 * s;
-    const x = 1.977998 * l - 2.428592 * m + 0.450594 * s;
-    const y = 0.025904 * l + 0.782772 * m - 0.808676 * s;
-    const C = Math.hypot(x, y);
-    if (L < 0.16 || L > 0.96 || C < 0.035) continue;
-    const bin = bins[Math.round((Math.atan2(y, x) * 12) / Math.PI + 24) % 24];
-    const weight = C * C * (bin.h >= 30 && bin.h <= 75 && C < 0.11 ? 0.3 : 1);
-    bin.weight += weight;
+    const a = data[i + 3] / 255,
+      chroma =
+        (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])) /
+        255;
+    const weight = a * (0.25 + chroma * chroma);
+    r += data[i] * weight;
+    g += data[i + 1] * weight;
+    b += data[i + 2] * weight;
+    w += weight;
   }
-  const chosen: typeof bins = [];
-  for (const bin of bins.sort((a, b) => b.weight - a.weight)) {
-    if (bin.weight < 0.045 || chosen.length === 2) break;
-    if (chosen.every((other) => Math.abs(other.h - bin.h) >= 75 && Math.abs(other.h - bin.h) <= 285))
-      chosen.push(bin);
-  }
-  // Monochrome and unreadable covers share a dusk palette.
-  const first = chosen[0]?.h ?? 282;
-  const accent = chosen[1]?.h;
-  // Warm covers need a cooler shadow to keep dark blends from turning brown.
-  const second =
-    first < 95 && (accent === undefined || accent < 145)
-      ? (first + 270) % 360
-      : (accent ?? (chosen.length ? (first + 82) % 360 : 342));
-  const tone = (h: number, light: number, chroma: number) =>
-    'oklch(' + light + ' ' + chroma + ' ' + h + ')';
-  return [
-    tone(first, 0.67, 0.21),
-    tone(second, 0.61, 0.215),
-    tone(first, 0.4, 0.14),
-    tone(second, 0.23, 0.08),
-  ];
+  const rgb = w ? [r / w, g / w, b / w] : [42, 46, 54];
+  return [1.1, 0.75, 0.48, 0.23].map(
+    (scale) => 'rgb(' + rgb.map((v) => Math.round(clamp(v * scale, 0, 255))).join(' ') + ')',
+  );
 }

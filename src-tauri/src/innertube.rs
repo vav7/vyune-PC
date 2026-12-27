@@ -1333,3 +1333,132 @@ mod catalogue_parity_tests {
         assert_eq!(playlist_tracks(&page).len(), 1);
     }
 }
+
+/// Read public profile links from the exact channel's About metadata.
+pub async fn artist_profile_links(client: &Client, id: &str) -> Option<Vec<String>> {
+    if id.len() != 24
+        || !id.starts_with("UC")
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return None;
+    }
+    let mut res = client
+        .get(format!("https://www.youtube.com/channel/{id}/about"))
+        .header("User-Agent", UA)
+        .header("Accept-Language", "en-US,en;q=0.9")
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
+    if !res.status().is_success() || res.url().host_str() != Some("www.youtube.com") {
+        return None;
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = res.chunk().await.ok()? {
+        if body.len() + chunk.len() > 2_500_000 {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
+    }
+    let html = std::str::from_utf8(&body).ok()?;
+    let marker = html.find("var ytInitialData =")?;
+    let raw = html[marker + "var ytInitialData =".len()..].trim_start();
+    let data = serde_json::Deserializer::from_str(raw)
+        .into_iter::<Value>()
+        .next()?
+        .ok()?;
+    Some(extract_profile_links(&data))
+}
+
+fn profile_url(raw: &str) -> Option<String> {
+    let mut url = reqwest::Url::parse(raw).ok()?;
+    if url.host_str() == Some("www.youtube.com") && url.path() == "/redirect" {
+        let target = url
+            .query_pairs()
+            .find(|(key, _)| key == "q")?
+            .1
+            .into_owned();
+        url = reqwest::Url::parse(&target).ok()?;
+    }
+    let host = url.host_str()?.trim_start_matches("www.");
+    if url.scheme() != "https"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.path() == "/"
+        || !matches!(
+            host,
+            "instagram.com"
+                | "facebook.com"
+                | "x.com"
+                | "twitter.com"
+                | "tiktok.com"
+                | "youtube.com"
+        )
+    {
+        return None;
+    }
+    if matches!(host, "youtube.com")
+        && !url.path().starts_with("/@")
+        && !url.path().starts_with("/channel/")
+    {
+        return None;
+    }
+    url.set_fragment(None);
+    Some(url.to_string())
+}
+fn extract_profile_links(data: &Value) -> Vec<String> {
+    fn walk(node: &Value, about: bool, depth: usize, found: &mut Vec<String>) {
+        if depth > 35 || found.len() >= 12 {
+            return;
+        }
+        match node {
+            Value::Object(map) => {
+                for (key, value) in map {
+                    let about = about
+                        || matches!(
+                            key.as_str(),
+                            "channelAboutFullMetadataRenderer"
+                                | "aboutChannelViewModel"
+                                | "channelExternalLinkViewModel"
+                        );
+                    if about && key == "urlEndpoint" {
+                        if let Some(url) = value["url"].as_str().and_then(profile_url) {
+                            if !found.contains(&url) {
+                                found.push(url);
+                            }
+                        }
+                    }
+                    walk(value, about, depth + 1, found);
+                }
+            }
+            Value::Array(items) => {
+                for item in items {
+                    walk(item, about, depth + 1, found);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    walk(data, false, 0, &mut found);
+    found
+}
+#[cfg(test)]
+mod profile_link_tests {
+    use super::*;
+    #[test]
+    fn links_are_scoped_to_about_and_unwrapped_without_following() {
+        let data = json!({"unrelated":{"urlEndpoint":{"url":"https://instagram.com/unrelated"}},
+        "aboutChannelViewModel":{"links":[
+            {"urlEndpoint":{"url":"https://www.youtube.com/redirect?q=https%3A%2F%2Finstagram.com%2Fdemo"}},
+            {"urlEndpoint":{"url":"https://instagram.com.evil.invalid/demo"}},
+            {"urlEndpoint":{"url":"https://x.com/demo"}}
+        ]}});
+        assert_eq!(
+            extract_profile_links(&data),
+            vec!["https://instagram.com/demo", "https://x.com/demo"]
+        );
+    }
+}

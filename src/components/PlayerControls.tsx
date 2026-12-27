@@ -139,7 +139,7 @@ export function Behavior() {
     </div>
   );
 }
-export function TrackMenu(props: { class?: string }) {
+export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
   let root!: HTMLDivElement;
   const [open, setOpen] = createSignal(false);
   const close = () => setOpen(false);
@@ -189,7 +189,8 @@ export function TrackMenu(props: { class?: string }) {
           </button>
           <button
             onClick={() => {
-              uiStore.toggleSidePanel('up-next');
+              if (props.onQueue) props.onQueue();
+              else uiStore.toggleSidePanel('up-next');
               close();
             }}
           >

@@ -1,25 +1,32 @@
-import { Show } from 'solid-js';
+import { createEffect, createSignal, Show } from 'solid-js';
 import { X } from '@/components/symbols/SfIcons';
 import { QueueList } from '@/components/QueueList';
 import { LyricsView } from './LyricsView';
 import { uiStore } from '@/store/ui';
 import { playerStore as p } from '@/store/player';
+import { exitPresence } from '@/lib/exitPresence';
 export function SidePanel() {
+  const open = () => !!uiStore.sidePanel();
+  const present = exitPresence(open);
+  const [mode, setMode] = createSignal<'lyrics' | 'up-next'>('lyrics');
+  createEffect(() => {
+    const value = uiStore.sidePanel();
+    if (value) setMode(value);
+  });
   return (
-    <Show when={uiStore.sidePanel()}>
-      <aside class="pc-side-panel pc-reading-glass">
+    <Show when={present()}>
+      <aside
+        class="pc-side-panel pc-reading-glass"
+        data-open={open()}
+        inert={!open()}
+        aria-label={mode() === 'lyrics' ? 'Lyrics panel' : 'Up Next panel'}
+      >
         <header>
           <div class="pc-capsule">
-            <button
-              aria-pressed={uiStore.sidePanel() === 'lyrics'}
-              onClick={() => uiStore.setSidePanel('lyrics')}
-            >
+            <button aria-pressed={mode() === 'lyrics'} onClick={() => uiStore.setSidePanel('lyrics')}>
               Lyrics
             </button>
-            <button
-              aria-pressed={uiStore.sidePanel() === 'up-next'}
-              onClick={() => uiStore.setSidePanel('up-next')}
-            >
+            <button aria-pressed={mode() === 'up-next'} onClick={() => uiStore.setSidePanel('up-next')}>
               Up Next
             </button>
           </div>
@@ -31,10 +38,12 @@ export function SidePanel() {
             <X size={20} />
           </button>
         </header>
-        <Show when={uiStore.sidePanel() === 'lyrics'} fallback={<QueueList compact />}>
-          <LyricsView />
-          <small class="pc-provider-caption">{p.lyrics()?.source || 'Automatic'}</small>
-        </Show>
+        <div class="pc-side-content" data-mode={mode()}>
+          <Show when={mode() === 'lyrics'} fallback={<QueueList compact />}>
+            <LyricsView />
+            <small class="pc-provider-caption">{p.lyrics()?.source || 'Automatic'}</small>
+          </Show>
+        </div>
       </aside>
     </Show>
   );

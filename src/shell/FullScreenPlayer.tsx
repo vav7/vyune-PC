@@ -28,12 +28,16 @@ import { LyricsView, LyricStrip } from './LyricsView';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
 import { readTtml } from '@/lib/timedLyrics';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { exitPresence } from '@/lib/exitPresence';
+import { toggleWindowFullscreen, windowFullscreen } from '@/lib/windowMode';
 export function FullScreenPlayer() {
   const [view, setView] = createSignal<'art' | 'lyrics' | 'queue'>('art');
   const [sources, setSources] = createSignal(false);
-  const [max, setMax] = createSignal(false);
   const [reveal, setReveal] = createSignal(false);
+  const lyricsVisible = () => uiStore.fullscreen() && view() === 'lyrics';
+  const detailsVisible = () => uiStore.fullscreen() && view() !== 'lyrics';
+  const lyricsPresent = exitPresence(lyricsVisible);
+  const detailsPresent = exitPresence(detailsVisible);
   createEffect(() => {
     if (!uiStore.fullscreen()) {
       setView('art');
@@ -95,14 +99,6 @@ export function FullScreenPlayer() {
     setReveal(false);
     uiStore.setFullscreen(false);
   };
-  async function nativeFullscreen() {
-    try {
-      const w = getCurrentWindow();
-      if (max()) await w.unmaximize();
-      else await w.maximize();
-      setMax((v) => !v);
-    } catch {}
-  }
   return (
     <Show when={uiStore.fullscreen() && p.current()}>
       {(track) => (
@@ -117,10 +113,10 @@ export function FullScreenPlayer() {
             </button>
             <button
               class="pc-icon pc-control-glass"
-              aria-label="Maximize or restore player"
-              onClick={() => void nativeFullscreen()}
+              aria-label={windowFullscreen() ? 'Exit window full screen' : 'Enter window full screen'}
+              onClick={() => void toggleWindowFullscreen()}
             >
-              <Show when={max()} fallback={<Maximize size={21} />}>
+              <Show when={windowFullscreen()} fallback={<Maximize size={21} />}>
                 <Minimize size={21} />
               </Show>
             </button>
@@ -152,108 +148,129 @@ export function FullScreenPlayer() {
                   {(url) => <MotionArtwork class="pc-album-motion" url={url} poster={track().thumb} />}
                 </Show>
               </button>
-              <Show when={view() !== 'lyrics' || reveal()}>
-                <div class="pc-stage-lyric-tools">
-                  <div class="pc-capsule pc-control-glass">
-                    <button
-                      aria-label="Lyrics"
-                      aria-pressed={view() === 'lyrics'}
-                      onClick={() => {
-                        setView((v) => (v === 'lyrics' ? 'art' : 'lyrics'));
-                        setReveal(false);
-                      }}
-                    >
-                      <LyricsSymbol size={24} active={view() === 'lyrics'} />
-                    </button>
-                    <div
-                      class="pc-menu-anchor"
-                      onFocusOut={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node)) setSources(false);
-                      }}
-                    >
-                      <button
-                        aria-label="Lyrics source"
-                        aria-expanded={sources()}
-                        onClick={() => setSources((v) => !v)}
-                      >
-                        <LyricsProviderSymbol size={24} />
-                      </button>
-                      <Show when={sources()}>
-                        <div class="pc-source-menu pc-reading-glass">
-                          <strong>Lyrics source</strong>
-                          <div class="pc-source-list" role="group" aria-label="Available providers">
+            </div>
+            <div class="pc-stage-lyric-tools">
+              <div class="pc-capsule pc-control-glass">
+                <button
+                  aria-label="Lyrics"
+                  aria-pressed={view() === 'lyrics'}
+                  onClick={() => {
+                    setView((v) => (v === 'lyrics' ? 'art' : 'lyrics'));
+                    setReveal(false);
+                    setSources(false);
+                  }}
+                >
+                  <LyricsSymbol size={24} active={view() === 'lyrics'} />
+                </button>
+                <div
+                  class="pc-menu-anchor"
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Escape' || !sources()) return;
+                    e.stopPropagation();
+                    setSources(false);
+                    e.currentTarget.querySelector('button')?.focus();
+                  }}
+                  onFocusOut={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) setSources(false);
+                  }}
+                >
+                  <button
+                    aria-label="Lyrics source"
+                    aria-expanded={sources()}
+                    onClick={() => setSources((v) => !v)}
+                  >
+                    <LyricsProviderSymbol size={24} />
+                  </button>
+                  <Show when={sources()}>
+                    <div class="pc-source-menu pc-reading-glass">
+                      <strong>Lyrics source</strong>
+                      <div class="pc-source-list" role="group" aria-label="Available providers">
+                        <button
+                          class="pc-lyric-source-action"
+                          aria-pressed={!p.lyricsSource() && !p.localActive()}
+                          onClick={() => {
+                            fileRevision++;
+                            p.chooseLyricsSource('');
+                            setSources(false);
+                          }}
+                        >
+                          <span>Automatic</span>
+                          <Show when={!p.lyricsSource() && !p.localActive()}>
+                            <Check size={16} />
+                          </Show>
+                        </button>
+                        <For each={p.lyricProviders()}>
+                          {(provider) => (
                             <button
                               class="pc-lyric-source-action"
-                              aria-pressed={!p.lyricsSource() && !p.localActive()}
+                              disabled={!provider.configured}
+                              aria-pressed={p.lyricsSource() === provider.id && !p.localActive()}
+                              title={
+                                !provider.configured
+                                  ? 'Connect your lyrics service in Settings'
+                                  : undefined
+                              }
                               onClick={() => {
                                 fileRevision++;
-                                p.chooseLyricsSource('');
+                                p.chooseLyricsSource(provider.id);
                                 setSources(false);
                               }}
                             >
-                              <span>Automatic</span>
-                              <Show when={!p.lyricsSource() && !p.localActive()}>
+                              <span>{provider.label}</span>
+                              <Show when={p.lyricsSource() === provider.id && !p.localActive()}>
                                 <Check size={16} />
                               </Show>
                             </button>
-                            <For each={p.lyricProviders()}>
-                              {(provider) => (
-                                <button
-                                  class="pc-lyric-source-action"
-                                  disabled={!provider.configured}
-                                  aria-pressed={p.lyricsSource() === provider.id && !p.localActive()}
-                                  title={
-                                    !provider.configured
-                                      ? 'Connect your lyrics service in Settings'
-                                      : undefined
-                                  }
-                                  onClick={() => {
-                                    fileRevision++;
-                                    p.chooseLyricsSource(provider.id);
-                                    setSources(false);
-                                  }}
-                                >
-                                  <span>{provider.label}</span>
-                                  <Show when={p.lyricsSource() === provider.id && !p.localActive()}>
-                                    <Check size={16} />
-                                  </Show>
-                                </button>
-                              )}
-                            </For>
-                          </div>
-                          <button
-                            class="pc-lyric-source-action pc-source-local"
-                            onClick={() => ttmlInput.click()}
-                          >
-                            <span>Open timed TTML file</span>
-                            <Show when={p.localActive()}>
-                              <Check size={16} />
-                            </Show>
-                          </button>
-                          <Show when={!p.extendedLyrics()}>
-                            <small>
-                              Connect your VyuneHD lyrics service in Settings for more sources.
-                            </small>
-                          </Show>
-                        </div>
+                          )}
+                        </For>
+                      </div>
+                      <button
+                        class="pc-lyric-source-action pc-source-local"
+                        onClick={() => ttmlInput.click()}
+                      >
+                        <span>Open timed TTML file</span>
+                        <Show when={p.localActive()}>
+                          <Check size={16} />
+                        </Show>
+                      </button>
+                      <Show when={!p.extendedLyrics()}>
+                        <small>Connect your VyuneHD lyrics service in Settings for more sources.</small>
                       </Show>
                     </div>
-                  </div>
-                  <small>
-                    {p.lyrics()?.source ||
-                      (p.lyricsLoading()
-                        ? 'Loading…'
-                        : p.lyricsSource()
-                          ? 'No lyrics from source'
-                          : 'Automatic')}
-                  </small>
+                  </Show>
                 </div>
-              </Show>
+              </div>
+              <small>
+                {p.lyrics()?.source ||
+                  (p.lyricsLoading()
+                    ? 'Loading…'
+                    : p.lyricsSource()
+                      ? 'No lyrics from source'
+                      : 'Automatic')}
+              </small>
             </div>
-            <Show
-              when={view() === 'lyrics'}
-              fallback={
-                <div class="pc-stage-right">
+            <Show when={detailsPresent()}>
+              <div class="pc-stage-footer" data-visible={detailsVisible()} inert={!detailsVisible()}>
+                <Behavior />
+                <button
+                  class="pc-icon pc-control-glass pc-next-btn"
+                  aria-label={view() === 'queue' ? 'Artwork' : 'Up Next'}
+                  aria-pressed={view() === 'queue'}
+                  onClick={() => setView((v) => (v === 'queue' ? 'art' : 'queue'))}
+                >
+                  <Show when={view() === 'queue'} fallback={<List size={22} />}>
+                    <StageViewSymbol mode="Art" active />
+                  </Show>
+                </button>
+              </div>
+            </Show>
+            <div class="pc-stage-content">
+              <Show when={detailsPresent()}>
+                <div
+                  class="pc-stage-right pc-stage-pane"
+                  data-visible={detailsVisible()}
+                  inert={!detailsVisible()}
+                >
                   <Show
                     when={view() === 'queue'}
                     fallback={
@@ -294,7 +311,7 @@ export function FullScreenPlayer() {
                           </div>
                           <div class="pc-title-actions">
                             <Favorite />
-                            <TrackMenu />
+                            <TrackMenu onQueue={() => setView('queue')} />
                           </div>
                         </div>
                         <LyricStrip />
@@ -306,38 +323,33 @@ export function FullScreenPlayer() {
                   <Scrubber />
                   <Transport />
                   <VolumeControl />
-                  <div class="pc-stage-footer">
-                    <Behavior />
-                    <button
-                      class="pc-capsule pc-control-glass pc-next-btn"
-                      aria-pressed={view() === 'queue'}
-                      onClick={() => setView((v) => (v === 'queue' ? 'art' : 'queue'))}
-                    >
-                      <List size={22} /> <span>{view() === 'queue' ? 'Artwork' : 'Up Next'}</span>
-                    </button>
-                  </div>
                 </div>
-              }
-            >
-              <div class="pc-focus-lyrics">
-                <LyricsView large />
-                <Show when={reveal()}>
-                  <div class="pc-revealed-controls pc-reading-glass">
-                    <button
-                      class="pc-text-action"
-                      onClick={() => {
-                        setView('art');
-                        setReveal(false);
-                      }}
-                    >
-                      Artwork
-                    </button>
-                    <Transport compact />
-                    <Scrubber />
-                  </div>
-                </Show>
-              </div>
-            </Show>
+              </Show>
+              <Show when={lyricsPresent()}>
+                <div
+                  class="pc-focus-lyrics pc-stage-pane"
+                  data-visible={lyricsVisible()}
+                  inert={!lyricsVisible()}
+                >
+                  <LyricsView large />
+                  <Show when={reveal()}>
+                    <div class="pc-revealed-controls pc-reading-glass">
+                      <button
+                        class="pc-text-action"
+                        onClick={() => {
+                          setView('art');
+                          setReveal(false);
+                        }}
+                      >
+                        Artwork
+                      </button>
+                      <Transport compact />
+                      <Scrubber />
+                    </div>
+                  </Show>
+                </div>
+              </Show>
+            </div>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createResource, createSignal, onCleanup, For,
 import { useParams, useSearchParams } from '@solidjs/router';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
+import { ShelfRail } from '@/components/ShelfRail';
 import { Play, Shuffle } from '@/components/symbols/SfIcons';
 import { playCollection } from '@/components/ReleaseDetail';
 import { uiStore } from '@/store/ui';
@@ -46,33 +47,36 @@ function ArtistActions(props: { tracks: Track[] }) {
   );
 }
 
-function ReleaseGrid(props: { title: string; items: Release[]; expanded?: boolean }) {
+function ReleaseGrid(props: { title: string; items: Release[] }) {
   const [all, setAll] = createSignal(false);
-  createEffect(() => {
-    props.items[0]?.id;
-    setAll(false);
-  });
+  const [overflow, setOverflow] = createSignal(false);
   return (
     <Show when={props.items.length}>
       <section class="pc-artist-section">
         <div class="pc-section-heading">
           <h2>{props.title}</h2>
-          <Show when={!props.expanded && props.items.length > 12}>
-            <button
-              class="pc-section-link"
-              type="button"
-              aria-expanded={all()}
-              onClick={() => setAll((v) => !v)}
-            >
+          <Show when={all() || overflow()}>
+            <button class="pc-section-link" aria-expanded={all()} onClick={() => setAll((v) => !v)}>
               {all() ? 'Show fewer' : 'See all ' + props.items.length}
             </button>
           </Show>
         </div>
-        <div class="pc-release-grid">
-          <For each={all() || props.expanded ? props.items : props.items.slice(0, 12)}>
-            {(item) => <MediaCard item={item} />}
-          </For>
-        </div>
+        <Show
+          when={all()}
+          fallback={
+            <ShelfRail
+              label={props.title}
+              class="pc-shelf pc-artist-rail"
+              onOverflowChange={setOverflow}
+            >
+              <For each={props.items}>{(item) => <MediaCard item={item} />}</For>
+            </ShelfRail>
+          }
+        >
+          <div class="pc-release-grid">
+            <For each={props.items}>{(item) => <MediaCard item={item} />}</For>
+          </div>
+        </Show>
       </section>
     </Show>
   );
@@ -86,6 +90,18 @@ export default function ArtistPage() {
   const [artist, { refetch }] = createResource(
     () => ({ id: params.id ?? '', name: typeof search.name === 'string' ? search.name : '' }),
     (p) => api.getArtist(p.id, p.name || undefined),
+  );
+  const [socials] = createResource(
+    () => (artist.state === 'ready' && artist()?.source === 'yt' ? artist()?.id || false : false),
+    async (id) => ({ id, links: await api.getArtistSocials(id).catch(() => []) }),
+  );
+  const socialLinks = createMemo(() =>
+    artistSocials(
+      [
+        ...(artist.state === 'ready' && socials()?.id === artist()?.id ? socials()?.links || [] : []),
+        artist.state === 'ready' ? artist()?.description || '' : '',
+      ].join(' '),
+    ),
   );
   const [motion] = createResource(
     () =>
@@ -257,29 +273,48 @@ export default function ArtistPage() {
                     Showing available releases. Some catalogue pages could not be loaded.
                   </p>
                 </Show>
-                <ReleaseGrid title="Similar Artists" items={data().relatedArtists ?? []} expanded />
-                <Show when={data().description}>
+                <Show when={data().description || socialLinks().length}>
                   <section id="pc-artist-about" tabIndex={-1} class="pc-artist-section pc-artist-about">
                     <h2>About</h2>
-                    <p classList={{ 'line-clamp-3': !showFullBio() }}>{data().description}</p>
+                    <Show when={data().description}>
+                      <p classList={{ 'line-clamp-3': !showFullBio() }}>{data().description}</p>
+                    </Show>
                     <div class="pc-social-links">
-                      <For each={artistSocials(data().description || '')}>
+                      <For each={socialLinks()}>
                         {(social) => (
                           <a href={social.url} target="_blank" rel="noopener noreferrer">
-                            {social.label} ↗
+                            {social.label}
+                            <svg
+                              width="12"
+                              height="12"
+                              viewBox="0 0 16 16"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M5 11l6-6M5 5h6v6"
+                                stroke="currentColor"
+                                stroke-width="1.6"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              />
+                            </svg>
                           </a>
                         )}
                       </For>
                     </div>
-                    <button
-                      class="pc-section-link"
-                      aria-expanded={showFullBio()}
-                      onClick={() => setShowFullBio((v) => !v)}
-                    >
-                      {showFullBio() ? 'Show less' : 'Read more'}
-                    </button>
+                    <Show when={data().description && data().description!.length > 180}>
+                      <button
+                        class="pc-section-link"
+                        aria-expanded={showFullBio()}
+                        onClick={() => setShowFullBio((v) => !v)}
+                      >
+                        {showFullBio() ? 'Show less' : 'Read more'}
+                      </button>
+                    </Show>
                   </section>
                 </Show>
+                <ReleaseGrid title="Similar Artists" items={data().relatedArtists ?? []} />
               </div>
             </>
           )}

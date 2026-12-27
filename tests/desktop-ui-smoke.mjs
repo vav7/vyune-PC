@@ -119,13 +119,22 @@ const genres = [
 }));
 const browser = await chromium.launch({
   ...(process.env.VYUNE_CHROMIUM ? { executablePath: process.env.VYUNE_CHROMIUM } : {}),
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disable-webgl'],
+  args: [
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    ...(process.env.VY_GPU
+      ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+      : ['--disable-gpu', '--disable-webgl']),
+  ],
 });
 const evidence = { screens: [], checks: [], errors: [] };
 const externalRequests = [];
 const motionFixture = process.env.VY_MOTION_FIXTURE;
 const fakeArt = 'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/fixture/';
-const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+const page = await browser.newPage({
+  viewport: { width: 1440, height: 900 },
+  serviceWorkers: 'block',
+});
 page.setDefaultTimeout(15000);
 await page.route('**/*', async (r) => {
   const url = r.request().url();
@@ -159,6 +168,7 @@ await page.addInitScript(
     const callbacks = new Map(),
       listeners = new Map();
     window.__calls = [];
+    window.__full = false;
     window.__race = false;
     window.__slowSearch = false;
     const emit = (event, payload) => {
@@ -189,6 +199,13 @@ await page.addInitScript(
       invoke: async (cmd, args = {}) => {
         window.__calls.push({ cmd, args });
         switch (cmd) {
+          case 'plugin:window|is_fullscreen':
+            return window.__full;
+          case 'plugin:window|set_fullscreen':
+            window.__full = args.value;
+            return;
+          case 'get_artist_socials':
+            return ['https://x.com/studio_demo'];
           case 'plugin:event|listen': {
             const a = listeners.get(args.event) || [];
             a.push(args.handler);
@@ -240,7 +257,8 @@ await page.addInitScript(
           case 'get_artist_motion':
             return motionFixture
               ? {
-                  motion: 'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/fixture/master.m3u8',
+                  motion:
+                    'https://mvod.itunes.apple.com/itunes-assets/HLSMusic211/fixture/master.m3u8',
                   preview: tracks[2].thumb,
                   logo: new URL('/wordmark.svg', tracks[0].thumb).href,
                 }
@@ -256,7 +274,18 @@ await page.addInitScript(
                 },
               ],
               singles: [
-                { ...albums[1], id: 'extra-single', title: 'Studio single', subtitle: 'Single • 2026' },
+                {
+                  ...albums[1],
+                  id: 'extra-single',
+                  title: 'Studio single',
+                  subtitle: 'Single • 2026',
+                },
+                ...Array.from({ length: 10 }, (_, i) => ({
+                  ...albums[i % albums.length],
+                  id: 'single-' + i,
+                  title: 'Studio EP ' + i,
+                  subtitle: 'EP • 2025',
+                })),
               ],
               partial: false,
             };
@@ -269,8 +298,17 @@ await page.addInitScript(
               banner: tracks[2].thumb,
               thumb: tracks[2].thumb,
               topTracks: tracks,
-              albums,
-              relatedArtists: [],
+              albums: [
+                ...albums,
+                ...Array.from({ length: 8 }, (_, i) => ({
+                  ...albums[i % albums.length],
+                  id: 'more-' + i,
+                  title: 'More release ' + i,
+                })),
+              ],
+              relatedArtists: [
+                { ...albums[0], kind: 'artist', id: 'UC-related', title: 'Related Demo' },
+              ],
             };
           case 'has_local_lyrics':
             return sessionStorage.getItem('fixture-engine') === 'installed';
@@ -377,6 +415,37 @@ try {
   await page.locator('.pc-feature').first().waitFor();
   await page.waitForFunction(() => !!document.querySelector('.vy-mesh-field'));
   await snap('home-idle');
+  await check('Edge glass navigation on home spotlight', async () => {
+    const rail = page.locator('.pc-spotlight-rail');
+    const next = page.getByRole('button', { name: 'Next highlights' });
+    const prev = page.getByRole('button', { name: 'Previous highlights', includeHidden: true });
+    await next.waitFor();
+    const position = await next.evaluate((el) => {
+      const r = el.getBoundingClientRect(),
+        rail = el.parentElement.firstElementChild.getBoundingClientRect();
+      return {
+        right: rail.right - r.right,
+        center: r.y + r.height / 2 - rail.y,
+        height: rail.height,
+        glass: getComputedStyle(el).backdropFilter,
+      };
+    });
+    assert.ok(position.right >= 0 && position.right < 12);
+    assert.ok(Math.abs(position.center - position.height / 2) < 5);
+    assert.match(position.glass, /blur/);
+    await next.click();
+    await page.waitForFunction(() => document.querySelector('.pc-spotlight-rail').scrollLeft > 10);
+    await prev.click();
+    await page.waitForFunction(() => document.querySelector('.pc-spotlight-rail').scrollLeft < 5);
+  });
+  await check('Native fullscreen entry and exit', async () => {
+    await page.getByRole('button', { name: 'Enter window full screen' }).click();
+    await page.getByRole('button', { name: 'Exit window full screen' }).waitFor();
+    assert.equal(await page.evaluate(() => window.__full), true);
+    await page.keyboard.press('F11');
+    await page.getByRole('button', { name: 'Enter window full screen' }).waitFor();
+    assert.equal(await page.evaluate(() => window.__full), false);
+  });
   await check('Artwork derived idle scene', async () => {
     assert.ok((await page.locator('.vy-mesh-field').count()) <= 2);
     assert.equal(await page.locator('.vy-orb').count(), 0);
@@ -384,8 +453,8 @@ try {
       .locator('.vy-mesh-texture')
       .last()
       .evaluate((el) => getComputedStyle(el).backgroundImage);
-    assert.equal(background.match(/radial-gradient/g)?.length, 2);
-    assert.ok(!background.includes('url('));
+    assert.match(background, /url\(.*data:image\/png/);
+    assert.equal(await page.locator('.pc-ambient-gpu').count(), 0);
   });
   await check('Settings and reduce transparency', async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -407,13 +476,22 @@ try {
   await check('Fullscreen square and separate lyrics', async () => {
     await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).click();
     await page.locator('.pc-stage').waitFor();
+    await page.locator('.pc-ambient-gpu').waitFor({ state: 'attached' });
+    if (process.env.VY_GPU)
+      await page.waitForFunction(
+        () => document.querySelector('.pc-ambient-gpu')?.dataset.renderer === 'gpu',
+      );
     const r = await page.locator('.pc-stage-art').boundingBox();
     assert.ok(Math.abs(r.width - r.height) < 2);
     await page.waitForFunction(
       () => getComputedStyle(document.querySelector('.vy-frame')).opacity === '0',
     );
     await snap('stage-art');
-    await page.getByRole('button', { name: 'Lyrics source' }).click();
+    const sourceButton = page.getByRole('button', { name: 'Lyrics source' });
+    await sourceButton.click();
+    await page.keyboard.press('Escape');
+    await page.locator('.pc-source-menu').waitFor({ state: 'detached' });
+    await sourceButton.click();
     assert.ok(
       await page.locator('.pc-stage-lyric-tools > small').getByText('Fixture lyrics').isVisible(),
     );
@@ -440,7 +518,9 @@ try {
       document.querySelector('am-lyrics')?.shadowRoot?.querySelector('.lyrics-line'),
     );
     assert.ok(
-      await page.locator('am-lyrics').evaluate((el) => el.shadowRoot.textContent.includes('Silver')),
+      await page
+        .locator('am-lyrics')
+        .evaluate((el) => el.shadowRoot.textContent.includes('Silver')),
     );
     assert.equal(await page.locator('am-lyrics').evaluate((el) => el.noAutoAlternates), true);
     await snap('stage-hd-lyrics');
@@ -456,7 +536,9 @@ try {
       });
     assert.deepEqual(await effects(), ['0px', '0px']);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
-    await page.waitForFunction(() => document.querySelector('am-lyrics')?.lineMotion === 'staggered');
+    await page.waitForFunction(
+      () => document.querySelector('am-lyrics')?.lineMotion === 'staggered',
+    );
     assert.deepEqual(await effects(), ['3.5px', '-1px']);
     await renderer.evaluate((el) =>
       el.dispatchEvent(new CustomEvent('line-click', { detail: { timestamp: 10500 } })),
@@ -484,6 +566,66 @@ try {
     );
     await page.getByRole('button', { name: 'Reorder Rose Tide', exact: true }).press('ArrowUp');
     await page.getByRole('button', { name: 'Exit full screen player' }).click();
+  });
+  await check('Glass corners, theme contrast and reversible panel motion', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const toggle = page.getByRole('button', { name: 'Toggle lyrics panel' });
+    await toggle.click();
+    const panel = page.locator('.pc-side-panel');
+    await panel.waitFor();
+    await page.waitForTimeout(380);
+    assert.equal(await panel.getAttribute('data-open'), 'true');
+    assert.match(await panel.evaluate(el => getComputedStyle(el).backdropFilter), /blur/);
+    assert.notEqual(await page.locator('.pc-side-panel .pc-plain-lyrics').evaluate(el => getComputedStyle(el).maskImage), 'none');
+    await snap('dark-side-lyrics');
+    await toggle.click();
+    assert.equal(await panel.getAttribute('data-open'), 'false');
+    assert.equal(await panel.evaluate(el => el.inert), true);
+    await page.waitForTimeout(80);
+    await toggle.click();
+    await page.waitForTimeout(380);
+    assert.equal(await panel.getAttribute('data-open'), 'true');
+    await toggle.click();
+    await panel.waitFor({state:'detached'});
+    await page.getByRole('button', {name:'Settings',exact:true}).click();
+    await page.getByRole('switch',{name:'Light mode'}).click();
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+    await toggle.click();
+    await page.waitForTimeout(380);
+    await snap('light-side-lyrics');
+    assert.ok(await panel.evaluate(el => {
+      const rgb = getComputedStyle(el).color.match(/\d+/g).map(Number);
+      return rgb.every(n => n < 65);
+    }));
+    assert.ok(await page.locator('.pc-feature-play svg').first().evaluate(el => {
+      const rgb = getComputedStyle(el).color.match(/\d+/g).map(Number);
+      return rgb.every(n => n < 65);
+    }));
+    await toggle.click();
+    await panel.waitFor({state:'detached'});
+    await page.getByRole('button', {name:'Open full screen player for Aqua Film'}).click();
+    await page.waitForTimeout(400);
+    const transport = page.locator('.pc-stage .pc-transport:not(.pc-transport-compact)');
+    assert.equal(await transport.evaluate(el => getComputedStyle(el).backgroundImage),'none');
+    assert.equal(await transport.evaluate(el => getComputedStyle(el).backdropFilter),'none');
+    const corner = await page.locator('.pc-stage-lyric-tools').boundingBox();
+    assert.ok(corner.x < 40 && corner.y > 750);
+    await snap('light-stage-art');
+    await page.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await page.locator('.pc-am-host[data-ready=true] am-lyrics').waitFor();
+    await page.waitForTimeout(380);
+    assert.equal(await page.locator('am-lyrics').evaluate(el => el.highlightColor),'#171719');
+    await snap('light-stage-lyrics');
+    await page.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await page.waitForTimeout(70);
+    await page.getByRole('button',{name:'Lyrics',exact:true}).click();
+    await page.waitForTimeout(380);
+    assert.equal(await page.locator('.pc-focus-lyrics[data-visible=true]').count(),1);
+    await page.getByRole('button',{name:'Exit full screen player'}).click();
+    await page.getByRole('button', {name:'Settings',exact:true}).click();
+    await page.getByRole('switch',{name:'Light mode'}).click();
+    await page.getByRole('button',{name:'Done',exact:true}).click();
+    await page.emulateMedia({reducedMotion:'reduce'});
   });
   await check('Older play error is ignored', async () => {
     await page.evaluate(() => (window.__race = true));
@@ -627,13 +769,107 @@ try {
       );
       await snap('artist-motion');
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await page.waitForFunction(() => document.querySelector('.pc-artist-motion-plane video')?.paused);
+      await page.waitForFunction(
+        () => document.querySelector('.pc-artist-motion-plane video')?.paused,
+      );
     }
+    const rail = page.locator('.pc-artist-rail').first();
+    await page.getByRole('button', { name: 'Next Albums' }).click();
+    const edge = await page.getByRole('button', { name: 'Next Albums' }).evaluate((el) => {
+      const rail = el.parentElement.firstElementChild,
+        r = el.getBoundingClientRect(),
+        b = rail.getBoundingClientRect(),
+        art = rail.firstElementChild.firstElementChild.getBoundingClientRect();
+      return {
+        right: b.right - r.right,
+        mid: Math.abs(r.top + r.height / 2 - (art.top + art.height / 2)),
+        glass: getComputedStyle(el).backdropFilter,
+      };
+    });
+    assert.ok(edge.right >= 0 && edge.right < 12 && edge.mid < 5);
+    assert.match(edge.glass, /blur/);
+    await page.waitForFunction(() => document.querySelector('.pc-artist-rail').scrollLeft > 10);
+    await snap('artist-carousel-both-edges');
+    const forward = await rail.evaluate((el) => el.scrollLeft);
+    await page.getByRole('button', { name: 'Previous Albums' }).click();
+    await page.waitForFunction(
+      (value) => document.querySelector('.pc-artist-rail').scrollLeft < value - 10,
+      forward,
+    );
+    // Scroll offsets update before the resize observer and arrow state settle.
+    if ((await rail.evaluate((el) => el.scrollLeft)) > 4)
+      await page.getByRole('button', { name: 'Previous Albums' }).click();
+    await page.waitForFunction(() => document.querySelector('.pc-artist-rail').scrollLeft < 5);
+    assert.ok(
+      await page
+        .locator('#pc-artist-about')
+        .evaluate(
+          (el) =>
+            !!(
+              el.compareDocumentPosition(
+                [...document.querySelectorAll('h2')].find(
+                  (x) => x.textContent === 'Similar Artists',
+                ),
+              ) & Node.DOCUMENT_POSITION_FOLLOWING
+            ),
+        ),
+    );
+    await page.locator('main').evaluate((el) => (el.scrollTop = 0));
+    await page.waitForFunction(
+      () => Number(getComputedStyle(document.querySelector('.pc-artist-plane')).opacity) > 0.98,
+    );
+    await page.locator('.pc-artist-atmosphere[data-texture-ready=true]').waitFor();
+    const mesh = await page
+      .locator('.pc-artist-mesh')
+      .evaluate((el) => getComputedStyle(el).backgroundImage);
+    assert.match(mesh, /data:image\/png/);
+    await snap('artist-hero');
+    await page.getByRole('heading', { name: 'Albums', exact: true }).scrollIntoViewIfNeeded();
+    await page.waitForFunction(
+      () => Number(getComputedStyle(document.querySelector('.pc-artist-plane')).opacity) < 0.75,
+    );
     await snap('artist');
+    await page.getByRole('button', { name: 'Next Singles & EPs' }).click();
+    await page.waitForFunction(
+      () => document.querySelectorAll('.pc-artist-rail')[1].scrollLeft > 10,
+    );
+    await snap('artist-ep-carousel');
+    await page.locator('main').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await page.waitForFunction(
+      () => Number(getComputedStyle(document.querySelector('.pc-artist-plane')).opacity) < 0.02,
+    );
+    assert.equal(
+      await page.locator('.pc-artist-mesh').evaluate((el) => getComputedStyle(el).backgroundImage),
+      mesh,
+    );
+    await snap('artist-deep-mesh');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(
+      () => document.querySelector('.vy-scene-ambient')?.dataset.artistMoving === 'true',
+    );
+    const startTransform = await page
+      .locator('.pc-artist-mesh')
+      .evaluate((el) => getComputedStyle(el).transform);
+    await page.waitForFunction(
+      (start) => getComputedStyle(document.querySelector('.pc-artist-mesh')).transform !== start,
+      startTransform,
+    );
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(
+      () => getComputedStyle(document.querySelector('.pc-artist-mesh')).animationName === 'none',
+    );
+
     await page.getByRole('button', { name: 'About artist' }).click();
     await page.locator('#pc-artist-about:focus').waitFor();
     assert.equal(
-      await page.locator('.pc-social-links a').getAttribute('href'),
+      await page.locator('.pc-social-links a').filter({ hasText: 'X' }).getAttribute('href'),
+      'https://x.com/studio_demo',
+    );
+    assert.equal(
+      await page
+        .locator('.pc-social-links a')
+        .filter({ hasText: 'Instagram' })
+        .getAttribute('href'),
       'https://www.instagram.com/studio_demo/',
     );
     await page

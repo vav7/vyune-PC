@@ -34,6 +34,15 @@ html[data-opaque]
 html[data-opaque] .pc-stage {
   background: #171719;
 }
+html[data-vy-theme='light'][data-opaque] .pc-stage {
+  background: #f4f4f5;
+}
+html[data-vy-theme='light'][data-opaque]
+  :is(.pc-reading-glass, .pc-control-glass, .pc-dock-glass, .pc-search-form, .pc-sidebar) {
+  background: #f1f1f3 !important;
+  border-color: #0003 !important;
+  color: #171719;
+}
 html[data-still] :is(.vy-mesh-field, .pc-stage, .pc-drag-ghost),
 html[data-still] .pc-queue-row {
   animation: none !important;
@@ -76,19 +85,6 @@ html[data-still] .pc-queue-row {
   .pc-chart-list {
     grid-template-columns: 1fr;
   }
-  .pc-stage-layout {
-    padding: 50px 25px;
-    gap: 18px;
-  }
-  .pc-stage-right {
-    gap: 10px;
-  }
-  .pc-stage-title h1 {
-    font-size: 32px;
-  }
-  .pc-stage-title p {
-    font-size: 15px;
-  }
   .pc-transport button {
     width: 54px;
     height: 54px;
@@ -96,43 +92,6 @@ html[data-still] .pc-queue-row {
   .pc-transport-compact button {
     width: 30px;
     height: 40px;
-  }
-  .pc-stage-footer {
-    margin-top: 8px;
-  }
-  .pc-stage-right .pc-capsule button {
-    padding: 0 7px;
-  }
-  .pc-stage-title .pc-icon {
-    width: 35px;
-    height: 35px;
-  }
-  .pc-cover-button {
-    width: min(42vw, 64dvh);
-  }
-}
-@media (max-height: 670px) {
-  .pc-stage-layout {
-    padding-top: 48px;
-    padding-bottom: 35px;
-  }
-  .pc-stage-right {
-    gap: 10px;
-  }
-  .pc-stage-footer {
-    margin-top: 5px;
-  }
-  .pc-stage-right .pc-mode button {
-    min-height: 30px;
-  }
-  .pc-stage-right .pc-transport button {
-    height: 54px;
-  }
-  .pc-stage-title h1 {
-    font-size: 32px;
-  }
-  .pc-stage-title p {
-    font-size: 15px;
   }
 }
 .pc-genre-grid {
@@ -230,22 +189,6 @@ html[data-still] .pc-queue-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-/* Artwork plane extends behind the sidebar; hero is an independent crisp fallback. */
-.pc-artist-plane {
-  position: absolute;
-  inset: 0 0 auto;
-  width: 100%;
-  height: clamp(360px, 65vh, 660px);
-  object-fit: cover;
-  object-position: center 31%;
-  mask-image: linear-gradient(#000 0%, #000 33%, #000b 65%, transparent 100%);
-}
-.vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
-  background: linear-gradient(180deg, #08090b16 0%, #08090b35 28%, #08090b9e 62%, #08090bc2 100%);
-}
-html[data-vy-theme='light'] .vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
-  background: linear-gradient(180deg, #08090b17 0%, #08090b44 27%, #f7f7f7d9 66%, #f7f7f7 100%);
-}
 html:not([data-opaque]) .pc-artist-cover-source {
   opacity: 0;
   pointer-events: none;
@@ -263,71 +206,7 @@ html:has(.vy-frame[data-sidebar='hidden']) .pc-dock {
     width: min(668px, calc(100% - var(--sidebar-w) - var(--panel-w) - 32px));
   }
 }
-.pc-focus-lyric-scroll .vy-lyric-line {
-  font-size: clamp(28px, 3.7vw, 56px);
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.035em;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.pc-stage:has(.pc-focus-lyrics) .pc-stage-layout {
-  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
-}
-.pc-stage:has(.pc-focus-lyrics) .pc-cover-button {
-  width: min(39vw, 62dvh, 570px);
-}
-.pc-stage:has(.pc-focus-lyrics):not([data-reveal='true']) .pc-stage-tools button:last-child {
-  opacity: 0;
-  pointer-events: none;
-}
 
-/* One artwork video layer covers the entire native window, including sidebar. */
-.pc-artist-motion-plane {
-  position: absolute;
-  inset: 0 0 auto;
-  width: 100%;
-  height: min(100vh, 66vw);
-  min-height: clamp(360px, 65vh, 660px);
-  pointer-events: none;
-  overflow: hidden;
-  mask-image: linear-gradient(#000 0%, #000 30%, #0009 49%, #0002 68%, transparent 86%);
-}
-.pc-artist-motion-plane :is(video, img) {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center 35%;
-}
-.pc-artist-motion-plane video {
-  opacity: 0;
-  transition: opacity 0.4s ease;
-}
-.pc-artist-motion-plane[data-ready='true'] video {
-  opacity: 1;
-}
-html[data-still] .pc-artist-motion-plane video {
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .pc-artist-motion-plane video {
-    opacity: 0;
-    transition: none;
-  }
-}
-
-/* One edge-to-edge visual plane, no duplicate cropped hero/video. */
-.pc-artist-plane,
-.pc-artist-motion-plane {
-  height: min(100vh, max(600px, 70vw));
-  min-height: 0;
-  object-position: center 38%;
-}
-.pc-artist-motion-plane :is(video, img) {
-  object-position: center 38%;
-}
 html:not([data-opaque]):has(.pc-artist-page) .pc-sidebar {
   background: linear-gradient(90deg, #10101475, #10101438);
   border-right-color: #ffffff10;
@@ -337,19 +216,184 @@ html[data-vy-theme='light']:not([data-opaque]):has(.pc-artist-page) .pc-sidebar 
 }
 @media (prefers-reduced-motion: reduce) {
   .pc-artist-play,
-  .pc-stage .pc-transport button,
   .pc-search-suggestions {
     transition: none;
     animation: none;
   }
 }
+
+/* The whole window is one editorial scene: a sharp plane over the banner's own soft field. */
+.pc-artist-atmosphere {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #141416;
+}
+.pc-artist-mesh-fallback,
+.pc-artist-mesh {
+  position: absolute;
+  inset: -12%;
+  width: 124%;
+  height: 124%;
+  object-fit: cover;
+  background-size: 100% 100%;
+  background-position: center;
+}
+.pc-artist-mesh-fallback {
+  filter: blur(52px) saturate(114%) brightness(0.68);
+}
+.pc-artist-mesh {
+  opacity: 1;
+}
+.pc-artist-mesh-contrast {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, #0b0b0e4c, #08090c23 52%, #08090c54);
+  opacity: calc(1 - var(--artist-mesh-progress, 0) * 0.12);
+}
+.vy-scene-ambient[data-artist-moving='true'] .pc-artist-mesh {
+  animation: pc-artist-fluid 32s ease-in-out infinite alternate;
+}
+@keyframes pc-artist-fluid {
+  from {
+    transform: translate3d(-2%, 0.7%, 0) scale(1.01) rotate(-1deg);
+  }
+  to {
+    transform: translate3d(2%, -1.3%, 0) scale(1.09) rotate(1deg);
+  }
+}
 .pc-artist-plane,
 .pc-artist-motion-plane {
-  mask-image: linear-gradient(#000 0%, #000 39%, #000e 52%, #0007 66%, transparent 85%);
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: min(100vh, calc(var(--artist-hero-span, 68vh) + 18vh));
+  object-fit: cover;
+  object-position: center 38%;
+  overflow: hidden;
+  /* A wide feather joins the image to the field. No hard horizontal seam. */
+  mask-image: linear-gradient(#000 0%, #000 42%, #000e 53%, #0008 67%, #0002 84%, transparent 100%);
+  opacity: var(--artist-plane-opacity, 1);
+  transform: translate3d(0, var(--artist-plane-shift, 0px), 0);
+}
+.pc-artist-motion-plane :is(video, img) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 38%;
+}
+.pc-artist-motion-plane video {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+.pc-artist-motion-plane[data-ready='true'] video {
+  opacity: 1;
 }
 .vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
-  background: linear-gradient(180deg, #090a0c15 0%, #090a0c18 30%, #090a0c6b 64%, #090a0cb8 100%);
+  /* Darken for title and text legibility, not a flat gray/blue fill. */
+  background: linear-gradient(180deg, #09090b12 0%, #09090b24 37%, #09090b47 68%, #09090b42 100%);
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-artist='true'] .vy-mesh-shade {
-  background: linear-gradient(180deg, #090a0c15 0%, #090a0c30 35%, #f7f7f7b5 75%, #f7f7f7 100%);
+  background: linear-gradient(180deg, #09090b19 0%, #09090b31 37%, #f7f7f7bd 75%, #f7f7f7e0 100%);
+}
+html[data-still] .pc-artist-mesh,
+html[data-still] .pc-artist-motion-plane video {
+  animation: none !important;
+}
+html[data-still] .pc-artist-motion-plane video {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-artist-mesh {
+    animation: none !important;
+  }
+  .pc-artist-motion-plane video {
+    opacity: 0;
+    transition: none;
+  }
+}
+
+/* The light theme gains a reading scrim as the sharp artwork scrolls out, without losing hue. */
+html[data-vy-theme='light'] .vy-scene-ambient[data-artist='true'] .vy-mesh-shade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #f7f7f7;
+  opacity: calc(var(--artist-mesh-progress, 0) * 0.78);
+}
+
+/* Theme-dependent reading surfaces, independent of white artwork overlays. */
+html[data-vy-theme='light'] {
+  --vy-accent: #ce2146;
+  --text-primary: #191919;
+  --text-secondary: #4d4d52;
+  --text-tertiary: #616169;
+  --divider: rgb(0 0 0 / 0.1);
+  --fill-1: rgb(0 0 0 / 0.045);
+  --fill-2: rgb(0 0 0 / 0.085);
+  --fill-3: rgb(0 0 0 / 0.13);
+}
+html[data-vy-theme='light']
+  :is(.pc-search-suggestions, .pc-settings-dialog, .pc-volume-pop, .pc-dock .pc-track-menu) {
+  color: var(--vy-ink);
+}
+html[data-vy-theme='light']
+  :is(.pc-suggestion-row small, .pc-queue-credit small, .pc-queue-row > small, .pc-dock-credit small) {
+  color: var(--stage-muted, var(--vy-soft));
+}
+html[data-vy-theme='light']
+  :is(
+    .pc-suggestion-row[data-highlighted='true'],
+    .pc-queue-row[data-current='true'],
+    .pc-side-panel .pc-capsule button[aria-pressed='true']
+  ) {
+  background: #00000014;
+  box-shadow: none;
+}
+html[data-vy-theme='light'] .pc-dock-idle {
+  color: var(--vy-soft);
+}
+html[data-vy-theme='light'] .pc-settings-dialog select {
+  background: #00000008;
+  border-color: #0002;
+  color: var(--vy-ink);
+}
+html[data-vy-theme='light'] .glass-switch:not([aria-checked='true']) {
+  background: #0005;
+}
+html[data-vy-theme='light'] .pc-sidebar .pc-nav-item[aria-current='page'] {
+  background: #ce214614;
+  border-color: #ce214623;
+}
+html[data-vy-theme='light'] .pc-search-suggestions {
+  width: min(376px, 100%);
+}
+html[data-vy-theme='light'] .pc-artist-banner {
+  color: white;
+}
+/* Keep glyph ink on light-filled buttons independent of the editorial image's white labels. */
+html[data-vy-theme='light'] .pc-main-pane .pc-feature-play > span :is(svg, path, g) {
+  color: #18181b;
+}
+html[data-vy-theme='light'] .pc-dock .pc-control-glass {
+  color: var(--vy-ink);
+}
+html[data-vy-theme='light'] .pc-stage .pc-lyric-source-action[aria-pressed='true'] {
+  background: var(--stage-selection);
+}
+
+html[data-vy-theme='light']:not([data-opaque]) .pc-side-panel.pc-reading-glass {
+  background: rgb(247 247 248 / 0.74);
+  color: var(--vy-ink);
+  border-color: #0002;
+}
+
+@media (min-width: 1200px) {
+  html:has(.vy-frame[data-sidebar='hidden'][data-panel='open']) .pc-dock {
+    left: calc(50% - var(--panel-w) / 2);
+    width: min(668px, calc(100% - var(--panel-w) - 32px));
+  }
 }

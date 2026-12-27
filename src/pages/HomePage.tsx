@@ -10,7 +10,8 @@ import type { HomeFeed, Track } from '@/lib/types';
 import { libraryStore } from '@/store/library';
 import { playerStore } from '@/store/player';
 import { appearance } from '@/store/appearance';
-import { Play, ChevronLeft, ChevronRight } from '@/components/symbols/SfIcons';
+import { ShelfRail } from '@/components/ShelfRail';
+import { Play } from '@/components/symbols/SfIcons';
 function Feature(props: { track: Track; tracks: Track[] }) {
   const field = useArtworkField(() => props.track.thumb);
   return (
@@ -52,7 +53,6 @@ export default function HomePage() {
   const [feed, setFeed] = createSignal<HomeFeed | null>(cached);
   const [loading, setLoading] = createSignal(!cached);
   const [error, setError] = createSignal(false);
-  let rail!: HTMLDivElement;
   async function load() {
     setError(false);
     setLoading(!feed());
@@ -107,45 +107,25 @@ export default function HomePage() {
               <Show when={data().globalTracks.length}>
                 <section class="pc-spotlight">
                   <h2>Chart highlights</h2>
-                  <div class="pc-rail-actions">
-                    <button
-                      aria-label="Previous highlights"
-                      class="vy-icon-btn"
-                      onClick={() =>
-                        rail.scrollBy({ left: -rail.clientWidth * 0.52, behavior: 'smooth' })
-                      }
-                    >
-                      <ChevronLeft size={20} />
-                    </button>
-                    <button
-                      aria-label="Next highlights"
-                      class="vy-icon-btn"
-                      onClick={() =>
-                        rail.scrollBy({ left: rail.clientWidth * 0.52, behavior: 'smooth' })
-                      }
-                    >
-                      <ChevronRight size={20} />
-                    </button>
-                  </div>
-                  <div class="pc-spotlight-rail" ref={rail}>
+                  <ShelfRail label="highlights" class="pc-spotlight-rail" step="card">
                     <For each={data().globalTracks.slice(0, 6)}>
                       {(track) => <Feature track={track} tracks={data().globalTracks} />}
                     </For>
-                  </div>
+                  </ShelfRail>
                 </section>
               </Show>
               <Show when={data().newReleases.length}>
                 <section>
                   <h2>New releases</h2>
-                  <div class="pc-shelf">
+                  <ShelfRail label="New releases">
                     <For each={data().newReleases}>{(item) => <MediaCard item={item} />}</For>
-                  </div>
+                  </ShelfRail>
                 </section>
               </Show>
               <Show when={libraryStore.history().length}>
                 <section>
                   <h2>Recently played</h2>
-                  <div class="pc-shelf">
+                  <ShelfRail label="Recently played">
                     <For each={libraryStore.history().slice(0, 14)}>
                       {(track) => (
                         <button
@@ -162,7 +142,7 @@ export default function HomePage() {
                         </button>
                       )}
                     </For>
-                  </div>
+                  </ShelfRail>
                 </section>
               </Show>
               <Show when={data().globalTracks.length}>
@@ -179,9 +159,9 @@ export default function HomePage() {
                 {(shelf) => (
                   <section>
                     <h2>{shelf.title}</h2>
-                    <div class="pc-shelf">
+                    <ShelfRail label={shelf.title}>
                       <For each={shelf.items}>{(item) => <MediaCard item={item} />}</For>
-                    </div>
+                    </ShelfRail>
                   </section>
                 )}
               </For>

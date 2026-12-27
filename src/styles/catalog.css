@@ -140,13 +140,6 @@
 .pc-feature-play:active > span {
   scale: 0.94;
 }
-.pc-rail-actions {
-  position: absolute;
-  right: 0;
-  top: -9px;
-  display: flex;
-  gap: 3px;
-}
 .pc-shelf {
   gap: 20px;
 }
@@ -210,4 +203,76 @@
 }
 .pc-shelf {
   gap: 18px;
+}
+
+/* Floating shelf controls are outside the scrollport, so artwork scrolls beneath them. */
+.pc-edge-shelf {
+  position: relative;
+  min-width: 0;
+  --shelf-arrow-y: 76px;
+  --shelf-arrow-size: 42px;
+}
+.pc-edge-arrow.pc-icon {
+  position: absolute;
+  z-index: 4;
+  top: var(--shelf-arrow-y);
+  transform: translateY(-50%);
+  width: var(--shelf-arrow-size);
+  height: var(--shelf-arrow-size);
+  color: #fff;
+  cursor: pointer;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.39);
+  background:
+    radial-gradient(ellipse at 26% 4%, #ffffff31 0%, transparent 65%),
+    linear-gradient(160deg, #ffffff0e, #00000028), rgb(14 15 18 / 0.21);
+  backdrop-filter: blur(20px) saturate(170%) brightness(1.05);
+  box-shadow:
+    0 5px 16px #0005,
+    inset 0 1px 1px #ffffff64,
+    inset 0 -1px 1px #ffffff19;
+  transition:
+    scale 0.18s var(--pc-spring),
+    opacity 0.18s ease,
+    background-color 0.18s ease;
+}
+.pc-edge-arrow[data-direction='previous'] {
+  left: 7px;
+}
+.pc-edge-arrow[data-direction='next'] {
+  right: 7px;
+}
+.pc-edge-arrow.pc-icon:not(:disabled):hover {
+  background-color: #ffffff20;
+  scale: 1.06;
+}
+.pc-edge-arrow.pc-icon:not(:disabled):active {
+  scale: 0.93;
+}
+.pc-edge-arrow.pc-icon:disabled {
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+.pc-edge-arrow:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+html[data-opaque] .pc-edge-arrow.pc-icon {
+  backdrop-filter: none;
+  background: #38393d;
+}
+@media (max-width: 1024px) {
+  .pc-edge-shelf {
+    --shelf-arrow-size: 38px;
+  }
+}
+html[data-still] .pc-edge-arrow,
+html[data-still] .pc-edge-arrow.pc-icon {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-edge-arrow.pc-icon {
+    transition: none;
+  }
 }

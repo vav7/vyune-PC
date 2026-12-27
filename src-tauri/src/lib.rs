@@ -393,6 +393,23 @@ async fn get_playlist(
 }
 
 #[tauri::command]
+async fn get_artist_socials(state: State<'_, AppState>, id: String) -> Result<Vec<String>, String> {
+    let key = format!("artist_socials_v1:{id}");
+    if let Some(cached) = state.db.get_cached(&key) {
+        if let Ok(links) = serde_json::from_str::<Vec<String>>(&cached) {
+            return Ok(links);
+        }
+    }
+    let links = innertube::artist_profile_links(&state.http, &id)
+        .await
+        .ok_or_else(|| "Artist profile links unavailable".to_string())?;
+    if let Ok(json) = serde_json::to_string(&links) {
+        state.db.set_cached(&key, &json, 3600);
+    }
+    Ok(links)
+}
+
+#[tauri::command]
 async fn get_artist(
     state: State<'_, AppState>,
     id: String,
@@ -756,6 +773,7 @@ pub fn run() {
             get_album,
             get_playlist,
             get_artist,
+            get_artist_socials,
             get_artist_discography,
             get_artist_motion,
             get_genres,

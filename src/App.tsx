@@ -1,5 +1,5 @@
-import { onCleanup, onMount, Show } from 'solid-js';
-import { Route, Router, type RouteSectionProps } from '@solidjs/router';
+import { createEffect, onCleanup, onMount, Show } from 'solid-js';
+import { Route, Router, useLocation, type RouteSectionProps } from '@solidjs/router';
 import { ChevronLeft, ChevronRight, PanelLeft } from 'lucide-solid';
 import { AppBackground } from '@/components/AppBackground';
 import { CommandPalette } from '@/components/CommandPalette';
@@ -11,7 +11,8 @@ import { Sidebar } from '@/shell/Sidebar';
 import { libraryStore } from '@/store/library';
 import { playerStore } from '@/store/player';
 import { uiStore } from '@/store/ui';
-import { initAppearance } from '@/store/appearance';
+import { syncWindowFullscreen, toggleWindowFullscreen, windowFullscreen } from '@/lib/windowMode';
+import { appearance, initAppearance } from '@/store/appearance';
 
 import HomePage from '@/pages/HomePage';
 import SearchPage from '@/pages/SearchPage';
@@ -25,11 +26,46 @@ import SettingsPage from '@/pages/SettingsPage';
 
 function Shell(props: RouteSectionProps) {
   initAppearance();
+  const location = useLocation();
+  let page!: HTMLDivElement;
+  let activeAnimation: Animation | undefined;
+  createEffect(() => {
+    location.pathname;
+    activeAnimation?.cancel();
+    if (page && !appearance.still() && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      activeAnimation = page.animate(
+        [
+          { opacity: 0.65, transform: 'translateY(7px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 300, easing: 'cubic-bezier(.2,.82,.24,1)' },
+      );
+    }
+  });
+  onCleanup(() => activeAnimation?.cancel());
   onMount(() => {
     playerStore.initListeners();
     void libraryStore.load();
 
+    void syncWindowFullscreen();
+    const sync = () => void syncWindowFullscreen();
+    window.addEventListener('resize', sync);
+    document.addEventListener('fullscreenchange', sync);
+    onCleanup(() => {
+      window.removeEventListener('resize', sync);
+      document.removeEventListener('fullscreenchange', sync);
+    });
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'F11') {
+        e.preventDefault();
+        void toggleWindowFullscreen();
+        return;
+      }
+      if (e.key === 'Escape' && windowFullscreen()) {
+        e.preventDefault();
+        void toggleWindowFullscreen(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const typing =
         target &&
@@ -50,8 +86,6 @@ function Shell(props: RouteSectionProps) {
         void playerStore.seek(Math.max(0, playerStore.positionSec() - 5));
       } else if (e.key.toLowerCase() === 'f') {
         if (playerStore.current()) uiStore.toggleFullscreen();
-      } else if (e.key === 'Escape' && uiStore.fullscreen()) {
-        uiStore.setFullscreen(false);
       } else if (e.key.toLowerCase() === 'm') {
         void playerStore.toggleMute();
       }
@@ -114,12 +148,14 @@ function Shell(props: RouteSectionProps) {
             <WindowControls />
           </div>
           <main class="vy-scroll min-h-0 flex-1">
-            <div class="pc-page-content min-h-full">{props.children}</div>
+            <div ref={page} class="pc-page-content min-h-full">
+              {props.children}
+            </div>
           </main>
         </div>
 
         {/* Right optional docked Lyrics / Up Next panel */}
-        <div class="min-h-0 overflow-hidden">
+        <div class="pc-side-slot min-h-0 overflow-hidden">
           <SidePanel />
         </div>
       </div>

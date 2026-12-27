@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, Show, onCleanup, onMount } from 'solid-js';
+import { createAmbientRenderer } from '@/lib/ambientRenderer';
 import { MotionArtwork } from './MotionArtwork';
 import { dusk, useArtworkField } from '@/lib/color';
 import { appearance } from '@/store/appearance';
@@ -11,11 +12,58 @@ export function AppBackground() {
     () => artistScene() || releaseScene() || playerStore.current()?.thumb || appearance.fallbackArt(),
   );
   const field = useArtworkField(src);
+  const artistTexture = createMemo(() => {
+    const value = field();
+    return value?.source === artistScene() && value.texture ? value.texture : '';
+  });
   const [layers, setLayers] = createSignal<string[]>([]);
   const [visible, setVisible] = createSignal(!document.hidden);
   const [systemStill, setSystemStill] = createSignal(
     matchMedia('(prefers-reduced-motion: reduce)').matches,
   );
+  const [artistPlaneVisible, setArtistPlaneVisible] = createSignal(true);
+  let scene!: HTMLDivElement;
+  createEffect(() => {
+    if (!artistScene()) return;
+    const main = document.querySelector('main.vy-scroll');
+    if (!main || !scene) return;
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      const hero = document.querySelector<HTMLElement>('.pc-artist-banner');
+      if (!hero) return;
+      const height = hero.clientHeight;
+      const scroll = Math.max(0, main.scrollTop);
+      const progress = Math.min(1, scroll / Math.max(1, height));
+      // Image moves with the content while the colour field remains screen-fixed.
+      // A smoothstep avoids a sudden brightness jump near either endpoint.
+      const mix = progress * progress * (3 - 2 * progress);
+      setArtistPlaneVisible(progress < 0.97);
+      scene.style.setProperty('--artist-hero-span', `${height}px`);
+      scene.style.setProperty('--artist-plane-opacity', String(1 - mix));
+      scene.style.setProperty('--artist-plane-shift', `${-Math.min(scroll, height) * 0.65}px`);
+      scene.style.setProperty('--artist-mesh-progress', String(mix));
+    };
+    const update = () => {
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    main.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+    onCleanup(() => {
+      main.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      cancelAnimationFrame(frame);
+      setArtistPlaneVisible(true);
+      for (const property of [
+        '--artist-plane-opacity',
+        '--artist-plane-shift',
+        '--artist-hero-span',
+        '--artist-mesh-progress',
+      ])
+        scene.style.removeProperty(property);
+    });
+  });
   let fadeTimer: number | undefined;
   onMount(() => {
     const update = () => setVisible(!document.hidden);
@@ -29,14 +77,10 @@ export function AppBackground() {
     });
   });
   createEffect(() => {
-    const [a, b] = (field() ?? dusk).palette;
-    const texture =
-      'radial-gradient(ellipse 78% 92% at 18% 12%, ' +
-      a +
-      ', transparent 92%),' +
-      'radial-gradient(ellipse 78% 90% at 88% 64%, ' +
-      b +
-      ', transparent 96%)';
+    const art = field() ?? dusk;
+    const texture = art.texture
+      ? 'url("' + art.texture + '")'
+      : 'linear-gradient(130deg,#1c2025,#0d1117)';
     if (appearance.still() || systemStill()) {
       clearTimeout(fadeTimer);
       setLayers([texture]);
@@ -52,16 +96,16 @@ export function AppBackground() {
   onCleanup(() => clearTimeout(fadeTimer));
   return (
     <div
+      ref={scene}
       class="vy-scene-ambient"
       data-scope={uiStore.fullscreen() ? 'stage' : 'library'}
       data-active={
-        visible() &&
-        uiStore.fullscreen() &&
-        playerStore.playing() &&
-        !appearance.still() &&
-        !systemStill()
+        visible() && !artistScene() && playerStore.playing() && !appearance.still() && !systemStill()
       }
       data-artist={!!artistScene()}
+      data-artist-moving={
+        visible() && !!artistScene() && !appearance.still() && !systemStill() && !appearance.opaque()
+      }
       data-release={!!releaseScene()}
       data-has-art={!!src()}
       aria-hidden="true"
@@ -73,6 +117,29 @@ export function AppBackground() {
           </div>
         )}
       </For>
+      <Show when={artistScene()} keyed>
+        {(source) => (
+          <div class="pc-artist-atmosphere" data-texture-ready={!!artistTexture()}>
+            <Show when={!artistTexture()}>
+              <img class="pc-artist-mesh-fallback" alt="" src={source} referrerPolicy="no-referrer" />
+            </Show>
+            <Show when={artistTexture()}>
+              {(texture) => (
+                <div class="pc-artist-mesh" style={{ 'background-image': 'url("' + texture() + '")' }} />
+              )}
+            </Show>
+            <div class="pc-artist-mesh-contrast" />
+          </div>
+        )}
+      </Show>
+      <Show when={uiStore.fullscreen() && !appearance.opaque()}>
+        <AmbientSurface
+          pixels={(field() ?? dusk).pixels}
+          active={visible() && playerStore.playing() && !appearance.still() && !systemStill()}
+          still={appearance.still() || systemStill()}
+          visible={visible()}
+        />
+      </Show>
       <Show when={artistScene()}>
         {(source) => <img class="pc-artist-plane" src={source()} alt="" referrerPolicy="no-referrer" />}
       </Show>
@@ -82,10 +149,52 @@ export function AppBackground() {
             class="pc-artist-motion-plane"
             url={motion.url}
             poster={motion.poster || artistScene() || undefined}
+            active={artistPlaneVisible()}
           />
         )}
       </Show>
       <div class="vy-mesh-shade" />
     </div>
   );
+}
+
+function AmbientSurface(props: {
+  pixels: Uint8Array;
+  active: boolean;
+  still: boolean;
+  visible: boolean;
+}) {
+  let canvas!: HTMLCanvasElement;
+  const [renderer, setRenderer] = createSignal<ReturnType<typeof createAmbientRenderer>>(null);
+  onMount(() => {
+    let engine: ReturnType<typeof createAmbientRenderer> = null;
+    const create = () => {
+      try {
+        engine = createAmbientRenderer(canvas);
+        setRenderer(engine);
+      } catch {
+        setRenderer(null);
+      }
+    };
+    create();
+    const resize = () => engine?.resize();
+    const lost = (event: Event) => {
+      event.preventDefault();
+      engine?.dispose();
+      engine = null;
+      setRenderer(null);
+    };
+    window.addEventListener('resize', resize);
+    canvas.addEventListener('webglcontextlost', lost);
+    canvas.addEventListener('webglcontextrestored', create);
+    onCleanup(() => {
+      window.removeEventListener('resize', resize);
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', create);
+      engine?.dispose();
+    });
+  });
+  createEffect(() => renderer()?.setPixels(props.pixels));
+  createEffect(() => renderer()?.setActive(props.active, props.still, props.visible));
+  return <canvas ref={canvas} class="pc-ambient-gpu" data-renderer={renderer() ? 'gpu' : 'fallback'} />;
 }

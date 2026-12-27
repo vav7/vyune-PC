@@ -2,7 +2,12 @@ import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { validArtworkPlaylist, appleManifestUrl, selectSilentVariant } from '@/lib/motionArtwork';
 import { appearance } from '@/store/appearance';
 
-export function MotionArtwork(props: { url: string; poster?: string | null; class?: string }) {
+export function MotionArtwork(props: {
+  url: string;
+  poster?: string | null;
+  class?: string;
+  active?: boolean;
+}) {
   let video!: HTMLVideoElement;
   const [ready, setReady] = createSignal(false);
   const [visible, setVisible] = createSignal(!document.hidden);
@@ -78,7 +83,7 @@ export function MotionArtwork(props: { url: string; poster?: string | null; clas
         } else throw Error('Motion artwork unsupported');
         if (disposed) return;
         video.muted = true;
-        if (visible()) await video.play().catch(() => {});
+        if (visible() && props.active !== false) await video.play().catch(() => {});
       } catch {
         if (!disposed && !controller.signal.aborted) setFailedUrl(props.url);
       }
@@ -94,7 +99,7 @@ export function MotionArtwork(props: { url: string; poster?: string | null; clas
     });
   });
   createEffect(() => {
-    if (!enabled() || !visible()) video?.pause();
+    if (!enabled() || !visible() || props.active === false) video?.pause();
     else if (video?.src || video?.currentSrc) void video.play().catch(() => {});
   });
   return (

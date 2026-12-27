@@ -335,6 +335,9 @@
   margin: 12px 0;
 }
 .pc-social-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   color: var(--vy-ink);
   border-bottom: 1px solid currentColor;
   font-size: 13px;
@@ -353,4 +356,45 @@
   .pc-release-grid {
     grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
   }
+}
+
+.pc-artist-rail {
+  padding: 3px 0 7px;
+  scroll-snap-type: x proximity;
+  overscroll-behavior-inline: contain;
+}
+.pc-artist-rail .pc-media-card {
+  flex: 0 0 clamp(132px, calc((100% - 90px) / 6), 178px);
+}
+.pc-artist-rail .pc-media-card[data-kind='artist'] {
+  flex: 0 0 clamp(96px, calc((100% - 126px) / 8), 128px);
+}
+.pc-artist-hero-content {
+  animation: pc-hero-arrive 0.45s var(--pc-spring) both;
+}
+@keyframes pc-hero-arrive {
+  from {
+    opacity: 0.35;
+    transform: translate3d(0, 12px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.pc-artist-wordmark {
+  animation: pc-wordmark-arrive 0.42s var(--pc-spring) both;
+}
+@keyframes pc-wordmark-arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+html[data-still] :is(.pc-artist-hero-content, .pc-artist-wordmark) {
+  animation: none;
 }

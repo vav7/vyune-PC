@@ -62,7 +62,7 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
       el.autoSnapAfterScroll = true;
       el.fontFamily =
         '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter Variable", Inter, "Segoe UI", system-ui, sans-serif';
-      el.highlightColor = '#ffffff';
+      el.highlightColor = appearance.light() ? '#171719' : '#ffffff';
       syncMotion();
       el.addEventListener('line-click', seek);
       host.append(el);
@@ -109,6 +109,10 @@ export function AmLyricsStage(props: { ttml: string; fallback: JSX.Element }) {
   createEffect(() => {
     const ms = playerStore.visualPosition() * 1000;
     if (ready() && node && Math.abs(node.currentTime - ms) >= 1) node.currentTime = ms;
+  });
+  createEffect(() => {
+    const ink = appearance.light() ? '#171719' : '#ffffff';
+    if (ready() && node) node.highlightColor = ink;
   });
   createEffect(() => {
     appearance.still();

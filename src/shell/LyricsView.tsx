@@ -58,6 +58,7 @@ function PlainLyrics(props: {
               <button
                 type="button"
                 data-lyric-idx={i()}
+                data-distance={index() < 0 ? 'near' : Math.abs(i() - index()) > 2 ? 'far' : 'near'}
                 dir="auto"
                 aria-current={index() === i() ? 'true' : undefined}
                 onClick={() => {

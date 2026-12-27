@@ -50,7 +50,7 @@
 .pc-queue-credit small,
 .pc-queue-row > small {
   font-size: 12px;
-  color: #ffffffad;
+  color: var(--stage-muted, var(--vy-soft));
 }
 .pc-queue-grip {
   width: 30px;
@@ -78,6 +78,16 @@
   overflow: hidden;
 }
 .pc-side-panel {
+  width: calc(var(--panel-w) - 16px);
+  --pc-lyrics-ink: var(--vy-ink);
+  --pc-lyrics-muted: var(--vy-soft);
+  --pc-lyrics-inactive: color-mix(in srgb, var(--vy-ink) 68%, transparent);
+  transition:
+    transform 340ms var(--pc-spring),
+    opacity 340ms var(--pc-spring);
+  backdrop-filter: blur(28px) saturate(144%);
+  background: linear-gradient(155deg, #ffffff12, transparent 42%), rgb(15 16 19 / 0.64);
+
   height: calc(100% - 91px);
   margin: 12px 12px 0 4px;
   border-radius: 24px;
@@ -94,10 +104,6 @@
   justify-content: space-between;
   margin-bottom: 12px;
   gap: 4px;
-}
-.pc-side-panel > .pc-queue-list-shell {
-  flex: 1;
-  min-height: 0;
 }
 .pc-provider-caption {
   text-align: center;
@@ -189,4 +195,57 @@
   border-radius: 9px;
   color: var(--vy-accent);
   background: color-mix(in srgb, var(--vy-accent) 12%, transparent);
+}
+
+.pc-side-panel[data-open='false'] {
+  transform: translateX(24px);
+  opacity: 0;
+  pointer-events: none;
+}
+.pc-side-panel[data-open='true'] {
+  opacity: 1;
+  transform: translateX(0);
+}
+@starting-style {
+  .pc-side-panel[data-open='true'] {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+.pc-side-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  gap: 8px;
+}
+.pc-side-content > .pc-queue-list-shell {
+  flex: 1;
+  min-height: 0;
+}
+.pc-side-content[data-mode='lyrics'] .pc-plain-lyrics:has([data-lyric-idx]) {
+  mask-image: linear-gradient(transparent 0%, #000 8%, #000 85%, transparent 100%);
+}
+.pc-side-content .pc-lyrics-state {
+  mask-image: none;
+}
+
+.pc-side-content .pc-plain-lyrics button:not([aria-current]):not(:hover):not(:focus-visible) {
+  opacity: 0.8;
+}
+.pc-dock {
+  transition:
+    left 340ms var(--pc-spring),
+    width 340ms var(--pc-spring);
+}
+html[data-still] :is(.pc-side-panel, .pc-dock) {
+  transition: none;
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.pc-side-panel, .pc-dock) {
+    transition: none;
+    animation: none;
+  }
 }
