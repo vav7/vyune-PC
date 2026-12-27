@@ -23,7 +23,7 @@ export const appearance = {
   setArtistArt,
   fallbackArt,
   reportArt: (src?: string | null) => {
-    if (src) reportArt(src);
+    reportArt(src || null);
   },
 };
 export function initAppearance() {

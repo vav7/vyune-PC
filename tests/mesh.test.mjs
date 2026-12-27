@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FIELD_SIZE, rasterizeField, spatialField, paletteOf } from '../src/lib/mesh.ts';
+import { FIELD_SIZE, idleField, rasterizeField, spatialField, paletteOf } from '../src/lib/mesh.ts';
 const N = FIELD_SIZE;
 function artwork(fn) {
   const data = new Uint8ClampedArray(N * N * 4);
@@ -58,4 +58,12 @@ test('a small color accent survives dark artwork and the final display conversio
     const index = (175 * size + x) * 4;
     assert.ok(Math.abs(rgba[index] - rgba[index - 4]) <= 3);
   }
+});
+
+test('empty queue colors remain independent of cover sampling', () => {
+  const original = idleField();
+  assert.ok(original.every((v) => Number.isFinite(v) && v >= 0 && v <= 1));
+  assert.notDeepEqual(at(original, 12, 18), at(original, 40, 58));
+  spatialField(artwork(() => [220, 90, 24]));
+  assert.deepEqual(idleField(), original);
 });

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onMount, Show } from 'solid-js';
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Artwork } from '@/components/Artwork';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
@@ -73,6 +73,7 @@ export default function HomePage() {
   onMount(() => {
     void load();
   });
+  onCleanup(() => appearance.reportArt(null));
   createEffect(() =>
     appearance.reportArt(
       feed()?.globalTracks.find((t) => t.thumb)?.thumb ||

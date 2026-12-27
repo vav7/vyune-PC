@@ -1,8 +1,8 @@
 import { createResource, type Accessor } from 'solid-js';
-import { FIELD_SIZE, paletteOf, spatialField, rasterizeField } from './mesh';
+import { FIELD_SIZE, idleField, paletteOf, spatialField, rasterizeField } from './mesh';
 export const dusk = {
   palette: paletteOf(new Uint8ClampedArray()),
-  pixels: spatialField(new Uint8ClampedArray()),
+  pixels: idleField(),
   texture: '',
   source: null as string | null,
 };

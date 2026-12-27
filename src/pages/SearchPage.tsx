@@ -155,13 +155,13 @@ export default function SearchPage() {
   onCleanup(() => {
     ++rev;
     clearTimers();
+    appearance.reportArt(null);
   });
   createEffect(() => {
     const data = results();
-    if (data)
-      appearance.reportArt(
-        data.tracks.find((t) => t.thumb)?.thumb || data.albums.find((t) => t.thumb)?.thumb,
-      );
+    appearance.reportArt(
+      data?.tracks.find((t) => t.thumb)?.thumb || data?.albums.find((t) => t.thumb)?.thumb,
+    );
   });
   function activate(choice: Choice) {
     setOpen(false);

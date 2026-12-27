@@ -1,6 +1,6 @@
 import { FIELD_SIZE, rasterizeField } from './mesh';
 
-// A single small GPU surface, with analytic flow rather than animated filters.
+// Apply lighting before the final display conversion.
 export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl', {
     alpha: false,
@@ -38,15 +38,30 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
       precision mediump float;
       #endif
       varying vec2 uv; uniform sampler2D currentMap; uniform sampler2D previousMap;
-      uniform float phase; uniform float blend;
+      uniform float phase, blend, stage, light;
+      vec3 sampleCover(vec2 p) {
+        return mix(texture2D(previousMap,p).rgb, texture2D(currentMap,p).rgb, blend);
+      }
       void main(){
-        vec2 q=vec2(uv.x,1.-uv.y);
-        vec2 flow = vec2(sin(q.y*4.8+phase), cos(q.x*4.2+phase*.81));
-        flow += .48 * vec2(cos(q.x*3.9-phase*.63), sin(q.y*3.7-phase*.52));
-        // Pin the boundary so the sampler never stretches a single edge texel.
-        vec2 coord = .01 + .98 * (q + flow * .54 * q * (1. - q));
-        vec3 c=mix(texture2D(previousMap,coord).rgb,texture2D(currentMap,coord).rgb,blend);
-        gl_FragColor=vec4(c,1.);
+        vec2 q = vec2(uv.x, 1.0 - uv.y);
+        vec2 wave = vec2(sin(5.1*q.y + phase), cos(4.7*q.x - phase*.78));
+        wave += .57 * vec2(cos(4.3*q.x - 2.1*q.y - phase*.61), sin(5.*q.y + phase*.8));
+        vec2 p = .012 + .976 * (q + wave * .51 * q * (1. - q));
+        // Extend the sleeve colors into the controls with a soft reflected edge.
+        vec2 local = (p - vec2(.30, .5)) * vec2(1.52, 1.03) + .5;
+        local = .5 + .49*sin((local - .5)*2.64);
+        vec3 c = mix(sampleCover(p), sampleCover(local), .22 + stage*.36);
+        float luma = dot(c,vec3(.2126,.7152,.0722));
+        vec3 vivid = mix(vec3(luma),c,1.23);
+        float highlight = smoothstep(.25,.95,luma);
+        float reading = smoothstep(.38,.79,q.x);
+        float gain = mix(.71 - .29*highlight, .94 - .17*reading - .24*highlight*reading, stage);
+        vec3 dark = vec3(.022,.024,.037) + max(vivid,vec3(0.))*gain;
+        vec3 pale = mix(vec3(.985,.984,1.), vivid, .24 + stage*.07);
+        vec3 color = mix(dark,pale,light);
+        // Stable sub-level rounding suppresses contour lines without animated grain.
+        float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+        gl_FragColor = vec4(color + (threshold - .5) / 255., 1.);
       }`,
     );
     gl.linkProgram(program);
@@ -64,6 +79,8 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
   const textures = [gl.createTexture()!, gl.createTexture()!];
   const uniforms = {
+    stage: gl.getUniformLocation(program, 'stage'),
+    light: gl.getUniformLocation(program, 'light'),
     phase: gl.getUniformLocation(program, 'phase'),
     blend: gl.getUniformLocation(program, 'blend'),
   };
@@ -82,6 +99,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     clock = 0,
     last = 0,
     frame = 0,
+    stage = false,
     active = false,
     still = false,
     enabled = true;
@@ -105,7 +123,10 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   function resizeSurface() {
     const { clientWidth, clientHeight } = canvas;
     // Preserve edge quality at desktop widths while bounding the fill rate on 4K monitors.
-    const scale = Math.min(1, 1920 / Math.max(1, clientWidth, clientHeight));
+    const scale = Math.min(
+      window.devicePixelRatio || 1,
+      Math.sqrt(8294400 / Math.max(1, clientWidth * clientHeight)),
+    );
     const width = Math.max(1, Math.round(clientWidth * scale));
     const height = Math.max(1, Math.round(clientHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {
@@ -118,8 +139,8 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   function draw(now: number) {
     frame = 0;
     if (!enabled || gl!.isContextLost() || !current) return;
-    if (sizeDirty || !last || now - last >= 31 || !active) {
-      if (active && last) clock += Math.min(70, now - last) / 13000;
+    if (sizeDirty || !last || now - last >= (stage || now - started < 850 ? 31 : 75) || !active) {
+      if (active && last) clock += Math.min(110, now - last) / (stage ? 6200 : 10200);
       last = now;
       if (sizeDirty) resizeSurface();
       const t = still ? 1 : Math.max(0, Math.min(1, (now - started) / 850));
@@ -136,6 +157,13 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     }
   }
   return {
+    setScene(fullscreen: boolean, light: boolean) {
+      stage = fullscreen;
+      gl!.uniform1f(uniforms.stage, Number(stage));
+      gl!.uniform1f(uniforms.light, Number(light));
+      sizeDirty = true;
+      wake();
+    },
     setPixels(pixels: Float32Array) {
       if (current === pixels) return;
       // Collapse interrupted crossfades to the currently dominant field, not a blank frame.

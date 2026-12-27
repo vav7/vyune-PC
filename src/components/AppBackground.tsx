@@ -1,4 +1,6 @@
 import { createEffect, createMemo, createSignal, For, Show, onCleanup, onMount } from 'solid-js';
+import { useLocation } from '@solidjs/router';
+import { libraryStore } from '@/store/library';
 import { createAmbientRenderer } from '@/lib/ambientRenderer';
 import { MotionArtwork } from './MotionArtwork';
 import { dusk, useArtworkField } from '@/lib/color';
@@ -8,13 +10,29 @@ import { uiStore } from '@/store/ui';
 export function AppBackground() {
   const artistScene = () => !uiStore.fullscreen() && appearance.artistArt();
   const releaseScene = () => !uiStore.fullscreen() && appearance.releaseArt();
-  const src = createMemo(
-    () => artistScene() || releaseScene() || playerStore.current()?.thumb || appearance.fallbackArt(),
-  );
-  const field = useArtworkField(src);
+  const location = useLocation();
+  const src = createMemo(() => {
+    const playing = playerStore.current()?.thumb;
+    if (uiStore.fullscreen()) return playing;
+    const artwork = artistScene() || releaseScene();
+    if (artwork) return artwork;
+    switch (location.pathname) {
+      case '/favorites':
+        return libraryStore.favorites().find((song) => song.thumb)?.thumb || playing;
+      case '/queue':
+        return playing || playerStore.queue().find((song) => song.thumb)?.thumb;
+      case '/':
+      case '/search':
+        return playing || appearance.fallbackArt();
+      default:
+        return playing;
+    }
+  });
+  const measured = useArtworkField(src);
+  const field = () => (src() ? (measured() ?? dusk) : dusk);
   // Artwork CDNs can allow display while denying canvas reads. Keep the cover visible
   // through a bounded, display-only blur in that case.
-  const displayOnly = () => field() === dusk && !artistScene() && !appearance.opaque() && src();
+  const displayOnly = () => measured() === dusk && !artistScene() && !appearance.opaque() && src();
   const artistTexture = createMemo(() => {
     const value = field();
     return value?.source === artistScene() && value.texture ? value.texture : '';
@@ -103,7 +121,11 @@ export function AppBackground() {
       class="vy-scene-ambient"
       data-scope={uiStore.fullscreen() ? 'stage' : 'library'}
       data-active={
-        visible() && !artistScene() && playerStore.playing() && !appearance.still() && !systemStill()
+        visible() &&
+        !artistScene() &&
+        (playerStore.playing() || !playerStore.current()) &&
+        !appearance.still() &&
+        !systemStill()
       }
       data-artist={!!artistScene()}
       data-artist-moving={
@@ -147,10 +169,17 @@ export function AppBackground() {
           </div>
         )}
       </Show>
-      <Show when={uiStore.fullscreen() && !appearance.opaque() && !!field()?.source}>
+      <Show when={!artistScene() && !appearance.opaque() && !displayOnly()}>
         <AmbientSurface
           pixels={(field() ?? dusk).pixels}
-          active={visible() && playerStore.playing() && !appearance.still() && !systemStill()}
+          stage={uiStore.fullscreen()}
+          light={appearance.light()}
+          active={
+            visible() &&
+            (playerStore.playing() || !playerStore.current()) &&
+            !appearance.still() &&
+            !systemStill()
+          }
           still={appearance.still() || systemStill()}
           visible={visible()}
         />
@@ -175,6 +204,8 @@ export function AppBackground() {
 
 function AmbientSurface(props: {
   pixels: Float32Array;
+  light: boolean;
+  stage: boolean;
   active: boolean;
   still: boolean;
   visible: boolean;
@@ -209,6 +240,7 @@ function AmbientSurface(props: {
       engine?.dispose();
     });
   });
+  createEffect(() => renderer()?.setScene(props.stage, props.light));
   createEffect(() => renderer()?.setPixels(props.pixels));
   createEffect(() => renderer()?.setActive(props.active, props.still, props.visible));
   return <canvas ref={canvas} class="pc-ambient-gpu" data-renderer={renderer() ? 'gpu' : 'fallback'} />;

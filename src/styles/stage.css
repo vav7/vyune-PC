@@ -447,7 +447,7 @@ html[data-vy-theme='light'] .pc-stage {
     inset 0 1px 0 var(--stage-glint),
     inset 0 -1px 0 #0001,
     var(--stage-shadow);
-  backdrop-filter: blur(28px) saturate(155%) brightness(1.05);
+  backdrop-filter: var(--haze);
 }
 .pc-stage .pc-reading-glass {
   background: linear-gradient(160deg, #ffffff15, transparent 40%), var(--stage-menu);

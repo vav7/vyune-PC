@@ -458,7 +458,27 @@ try {
       .last()
       .evaluate((el) => getComputedStyle(el).backgroundImage);
     assert.match(background, /url\(.*data:image\/png/);
-    assert.equal(await page.locator('.pc-ambient-gpu').count(), 0);
+    const surface = page.locator('.pc-ambient-gpu');
+    await surface.waitFor({ state: 'attached' });
+    if (process.env.VY_GPU) {
+      await page.waitForFunction(() => document.querySelector('.pc-ambient-gpu')?.dataset.renderer === 'gpu');
+      assert.ok(await surface.evaluate((el) => Math.abs(el.width - innerWidth * devicePixelRatio) < 2));
+    }
+  });
+  await check('Favorites and empty queue use independent colors', async () => {
+    const art = () => page.locator('.vy-mesh-texture').last().evaluate((el) => el.style.backgroundImage);
+    const home = await art();
+    await page.getByRole('link', { name: 'Up Next', exact: true }).click();
+    await page.locator('.vy-scene-ambient[data-has-art=false]').waitFor({ state: 'attached' });
+    await snap('idle-queue');
+    const idle = await art();
+    assert.notEqual(idle, home);
+    await page.getByRole('link', { name: 'Favorites', exact: true }).click();
+    await page.locator('.vy-scene-ambient[data-has-art=true]').waitFor({ state: 'attached' });
+    await snap('idle-favorites');
+    assert.notEqual(await art(), idle);
+    await page.getByRole('link', { name: 'Home', exact: true }).click();
+    await page.locator('.pc-feature').first().waitFor();
   });
   await check('Settings and reduce transparency', async () => {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -539,7 +559,9 @@ try {
     await page.waitForFunction(
       () => getComputedStyle(document.querySelector('.vy-frame')).opacity === '0',
     );
-    assert.ok(r.width >= 0.44 * page.viewportSize().width);
+    const viewport = page.viewportSize();
+    assert.ok(r.width >= Math.min(0.44 * viewport.width, 0.80 * viewport.height, viewport.height - 150));
+    assert.ok(r.y > 0 && r.y + r.height < viewport.height);
     const playButton = page.locator('.pc-stage .pc-play');
     const play = await playButton.boundingBox();
     assert.ok(play.width >= 68 && Math.abs(play.width - play.height) < 2);

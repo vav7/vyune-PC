@@ -85,8 +85,8 @@
   transition:
     transform 340ms var(--pc-spring),
     opacity 340ms var(--pc-spring);
-  backdrop-filter: blur(28px) saturate(144%);
-  background: linear-gradient(155deg, #ffffff12, transparent 42%), rgb(15 16 19 / 0.64);
+  backdrop-filter: var(--haze);
+  background: var(--haze-tint);
 
   height: calc(100% - 91px);
   margin: 12px 12px 0 4px;

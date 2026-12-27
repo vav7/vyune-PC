@@ -22,6 +22,30 @@ function diffuse(src: Float32Array, dst: Float32Array, radius: number, stride: n
   }
 }
 
+// An empty queue has its own low-light palette.
+export function idleField(): Float32Array {
+  const field = new Float32Array(N * N * 4);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const u = x / (N - 1),
+        v = y / (N - 1);
+      const blue = Math.exp(-9 * ((u - 0.18) ** 2 + (v - 0.34) ** 2));
+      const violet = Math.exp(-10 * ((u - 0.74) ** 2 + (v - 0.12) ** 2));
+      const rose = Math.exp(-8 * ((u - 0.55) ** 2 + (v - 0.96) ** 2));
+      field.set(
+        [
+          0.075 + 0.09 * blue + 0.24 * violet + 0.48 * rose,
+          0.072 + 0.32 * blue + 0.12 * violet + 0.055 * rose,
+          0.13 + 0.51 * blue + 0.45 * violet + 0.18 * rose,
+          1,
+        ],
+        (y * N + x) * 4,
+      );
+    }
+  }
+  return field;
+}
+
 // Keep the entire scene in floating point until the display or PNG conversion.
 export function spatialField(data: Uint8ClampedArray): Float32Array {
   const field = new Float32Array(N * N * 4);
@@ -39,7 +63,7 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
   }
 
   // A broad Gaussian approximation leaves only large pools of light.
-  for (const radius of [7, 9, 10, 7]) {
+  for (const radius of [5, 6, 7, 6]) {
     diffuse(field, scratch, radius, 4);
     diffuse(scratch, field, radius, 4 * N);
   }
