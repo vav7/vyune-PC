@@ -43,7 +43,8 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
         vec2 q=vec2(uv.x,1.-uv.y);
         vec2 flow = vec2(sin(q.y*4.8+phase), cos(q.x*4.2+phase*.81));
         flow += .48 * vec2(cos(q.x*3.9-phase*.63), sin(q.y*3.7-phase*.52));
-        vec2 coord = q + flow * (.025 + .31 * q * (1. - q));
+        // Pin the boundary so the sampler never stretches a single edge texel.
+        vec2 coord = .01 + .98 * (q + flow * .54 * q * (1. - q));
         vec3 c=mix(texture2D(previousMap,coord).rgb,texture2D(currentMap,coord).rgb,blend);
         gl_FragColor=vec4(c,1.);
       }`,
@@ -104,7 +105,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   function resizeSurface() {
     const { clientWidth, clientHeight } = canvas;
     // Preserve edge quality at desktop widths while bounding the fill rate on 4K monitors.
-    const scale = Math.min(1, 1280 / Math.max(1, clientWidth, clientHeight));
+    const scale = Math.min(1, 1920 / Math.max(1, clientWidth, clientHeight));
     const width = Math.max(1, Math.round(clientWidth * scale));
     const height = Math.max(1, Math.round(clientHeight * scale));
     if (canvas.width !== width || canvas.height !== height) {

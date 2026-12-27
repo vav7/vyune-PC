@@ -31,7 +31,7 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
       g = data[i + 1] / 255,
       b = data[i + 2] / 255;
     const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-    const weight = (data[i + 3] / 255) * (1 + 3.5 * chroma);
+    const weight = (data[i + 3] / 255) * (1 + 7 * chroma * chroma);
     field[i] = r * weight;
     field[i + 1] = g * weight;
     field[i + 2] = b * weight;
@@ -39,7 +39,7 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
   }
 
   // A broad Gaussian approximation leaves only large pools of light.
-  for (const radius of [8, 10, 11]) {
+  for (const radius of [7, 9, 10, 7]) {
     diffuse(field, scratch, radius, 4);
     diffuse(scratch, field, radius, 4 * N);
   }
@@ -54,15 +54,22 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
         b = field[i + 2] / weight;
       const luminance = 0.213 * r + 0.715 * g + 0.072 * b;
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      // A wide soft key on the artwork and a dimmer reflection below the text.
-      const key = Math.exp(-4 * ((u - 0.22) ** 2 + (v - 0.26) ** 2));
-      const bounce = Math.exp(-7 * ((u - 0.76) ** 2 + (v - 0.87) ** 2));
-      const exposure = 0.73 + 0.23 * key + 0.13 * bounce;
-      const brightness = 0.055 + (0.74 * luminance + 0.09 * Math.sqrt(luminance)) * exposure;
-      const saturation = exposure * (1.75 - 0.65 * chroma);
+      // Preserve the cover's light/dark range. A dimmer saddle separates two
+      // pools of reflected color without adding black over the entire scene.
+      const key = Math.exp(-6 * ((u - 0.16) ** 2 + (v - 0.17) ** 2));
+      const bounce = Math.exp(-7 * ((u - 0.78) ** 2 + (v - 0.82) ** 2));
+      const exposure = 0.67 + 0.44 * key + 0.41 * bounce;
+      const brightness = 0.028 + exposure * (0.78 * luminance + 0.16 * Math.sqrt(luminance));
+      const saturation = exposure * (1.12 + 1.28 / (1 + 3 * chroma));
       for (let c = 0; c < 3; c++) {
-        const color = field[i + c] / weight;
-        field[i + c] = clamp(brightness + saturation * (color - luminance), 0.035, 0.985);
+        const channel = brightness + saturation * (field[i + c] / weight - luminance);
+        // A soft shoulder avoids clipped flat color patches on vivid covers.
+        field[i + c] =
+          channel > 0.82
+            ? 1 - 0.18 * Math.exp((0.82 - channel) / 0.18)
+            : channel < 0.065
+              ? 0.065 * Math.exp((channel - 0.065) / 0.065)
+              : channel;
       }
       field[i + 3] = 1;
     }

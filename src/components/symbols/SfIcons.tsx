@@ -153,10 +153,12 @@ function speaker(kind: 'none' | 'low' | 'high' | 'mute') {
       <path
         fill="currentColor"
         stroke="none"
-        d="M3.2 8.8h4.2l5-4.3c.7-.6 1.6-.1 1.6.8v13.4c0 .9-.9 1.4-1.6.8l-5-4.3H3.2c-.6 0-1-.5-1-1.1V9.9c0-.6.4-1.1 1-1.1Z"
+        d="M2 8.3h3.1l4.6-4c.84-.72 1.8-.24 1.8.84v13.72c0 1.08-.96 1.56-1.8.84l-4.6-4H2A1.3 1.3 0 0 1 .7 14.4V9.6A1.3 1.3 0 0 1 2 8.3Z"
       />
-      {kind === 'low' || kind === 'high' ? <path d="M16.4 8.2a5.5 5.5 0 0 1 0 7.6" /> : null}
-      {kind === 'high' ? <path d="M19.3 5.4a9.3 9.3 0 0 1 0 13.2" /> : null}
+      <g stroke-width="1.4">
+        {kind === 'low' || kind === 'high' ? <path d="M14.2 9a5.1 5.1 0 0 1 0 6" /> : null}
+        {kind === 'high' ? <path d="M17 6.75a8.5 8.5 0 0 1 0 10.5M19.9 4.35a12.4 12.4 0 0 1 0 15.3" /> : null}
+      </g>
       {kind === 'mute' ? <path d="m17 9 4.8 6m0-6L17 15" /> : null}
     </>
   ));
@@ -180,11 +182,11 @@ export const Share = symbol(() => (
 export const List = symbol(
   () => (
     <>
-      <path stroke-width="2.15" d="M8 5.6h12.5M8 12h12.5M8 18.4h12.5" />
+      <path stroke-width="1.9" d="M8.25 5.6h12.6M8.25 12h12.6M8.25 18.4h12.6" />
       <g fill="currentColor" stroke="none">
-        <circle cx="3.7" cy="5.6" r="1.55" />
-        <circle cx="3.7" cy="12" r="1.55" />
-        <circle cx="3.7" cy="18.4" r="1.55" />
+        <circle cx="3.45" cy="5.6" r="1.3" />
+        <circle cx="3.45" cy="12" r="1.3" />
+        <circle cx="3.45" cy="18.4" r="1.3" />
       </g>
     </>
   ),
@@ -313,8 +315,8 @@ export function TransportSymbol(props: { name: TransportName; classic?: boolean 
         <path d="M6.8 5.9C6.8 4.1 8.6 3.1 10.2 4.1l17 10.2c1.5.9 1.5 2.5 0 3.4l-17 10.2c-1.6 1-3.4 0-3.4-1.8Z" />
       ) : props.name === 'pause' ? (
         <>
-          <rect x="6.3" y="4" width="7.6" height="24" rx="2.1" />
-          <rect x="18.1" y="4" width="7.6" height="24" rx="2.1" />
+          <rect x="7.1" y="4.1" width="7" height="23.8" rx="1.85" />
+          <rect x="17.9" y="4.1" width="7" height="23.8" rx="1.85" />
         </>
       ) : (
         <g transform={props.name === 'previous' ? 'translate(32 0) scale(-1 1)' : undefined}>
@@ -338,16 +340,16 @@ function PlaybackLine(props: Props & { kind: 'shuffle' | 'repeat' | 'repeat1' })
       height={local.size ?? 24}
       fill="none"
       stroke="currentColor"
-      stroke-width="2.85"
+      stroke-width="2.65"
       stroke-linecap="round"
       stroke-linejoin="round"
       {...rest}
     >
       {local.kind === 'shuffle' ? (
         <>
-          <path stroke-width="2.85" d="M4.2 8.5h3.3c7.2 0 9.7 15 16.9 15h3.2m-4.6-4.1 4.7 4.1-4.7 4.1" />
+          <path stroke-width="2.65" d="M4.2 8.5h3.3c7.2 0 9.7 15 16.9 15h3.2m-4.6-4.1 4.7 4.1-4.7 4.1" />
           <path
-            stroke-width="2.85"
+            stroke-width="2.65"
             d="M4.2 23.5h3.3c2.1 0 3.9-1.5 5.5-3.7m5.8-8.1c1.7-2.1 3.4-3.2 5.6-3.2h3.2m-4.6-4.1 4.7 4.1-4.7 4.1"
           />
         </>

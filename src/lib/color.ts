@@ -48,7 +48,7 @@ async function measure(url: string): Promise<ArtworkField> {
       },
       get texture() {
         if (!texture) {
-          const size = 320;
+          const size = 512;
           canvas.width = canvas.height = size;
           ctx.putImageData(
             new ImageData(rasterizeField((pixels ??= spatialField(data)), size), size, size),

@@ -84,10 +84,10 @@ select {
 .vy-mesh-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(152deg, rgb(9 10 16 / 46%), rgb(10 9 14 / 57%) 76%);
+  background: linear-gradient(152deg, rgb(7 8 12 / 32%), rgb(8 7 12 / 46%) 76%);
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
-  background: linear-gradient(110deg, rgb(6 8 12 / 20%), rgb(6 8 12 / 40%) 62%, rgb(6 8 12 / 45%));
+  background: linear-gradient(110deg, rgb(5 7 11 / 12%), rgb(5 7 11 / 34%) 62%, rgb(5 7 11 / 42%));
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-scope='library'] .vy-mesh-shade {
   background: rgb(252 252 255 / 77%);

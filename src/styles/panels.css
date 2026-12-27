@@ -170,29 +170,48 @@
   color: inherit;
 }
 .glass-switch {
-  width: 50px;
-  height: 29px;
+  width: 54px;
+  height: 30px;
   padding: 3px;
-  background: #ffffff24;
+  background: #85858f77;
+  box-shadow:
+    inset 0 1px 3px #0002,
+    inset 0 0 0 1px #ffffff12;
   border-radius: 999px;
   display: flex;
-  align-items: center;
-  transition: background 0.2s;
   flex: none;
+  align-items: center;
+  transition: background 200ms;
 }
 .glass-switch span {
-  width: 23px;
-  height: 23px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 4px #0004;
-  transition: transform 0.2s var(--pc-spring);
+  width: 29px;
+  height: 24px;
+  border-radius: inherit;
+  background: linear-gradient(175deg, #fff 40%, #f5f6fa);
+  box-shadow:
+    inset 0 1px 1px white,
+    0 1px 3px #0003,
+    0 3px 8px #0002;
+  transition:
+    translate 310ms cubic-bezier(0.2, 0.85, 0.18, 1.12),
+    scale 170ms var(--pc-spring);
 }
 .glass-switch[aria-checked='true'] {
   background: #30d158;
 }
 .glass-switch[aria-checked='true'] span {
-  transform: translateX(21px);
+  translate: 19px 0;
+}
+.glass-switch:active span {
+  scale: 1.16 1.08;
+}
+html[data-still] .glass-switch span {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-switch span {
+    transition: none;
+  }
 }
 .pc-settings-dialog footer {
   display: flex;

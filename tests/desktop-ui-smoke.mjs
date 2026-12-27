@@ -496,6 +496,35 @@ try {
       window.__calls.some((c) => c.cmd === 'audio_seek' && c.args.seconds === 12),
     );
     await snap('home-playing');
+    const dock = page.locator('footer.pc-dock');
+    assert.match(await dock.evaluate((el) => getComputedStyle(el).backdropFilter), /url\(.*dock-lens/);
+    const glass = await dock.evaluate(async (el) => {
+      const image = new Image();
+      image.src = el.querySelector('feImage').getAttribute('href');
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      context.drawImage(image, 0, 0);
+      const sample = (x, y) => context.getImageData(x, y, 1, 1).data;
+      const mid = Math.floor(image.height / 2);
+      return {
+        left: sample(1, mid)[0],
+        center: sample(image.width / 2, mid)[0],
+        right: sample(image.width - 2, mid)[0],
+        width: image.width,
+        target: el.offsetWidth,
+      };
+    });
+    assert.equal(glass.width, glass.target);
+    assert.ok(glass.left > 160 && glass.right < 96 && Math.abs(glass.center - 128) <= 1);
+    await dock.evaluate((el) => el.style.setProperty('--dock-refraction', 'brightness(1)'));
+    await snap('dock-without-refraction');
+    await dock.evaluate((el) => {
+      const id = el.querySelector('filter').id;
+      el.style.setProperty('--dock-refraction', 'url(#' + id + ')');
+    });
   });
   await check('Fullscreen square and separate lyrics', async () => {
     await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).click();
