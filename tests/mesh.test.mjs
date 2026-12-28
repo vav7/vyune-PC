@@ -106,3 +106,11 @@ test('ambient lighting compresses the tonal range while keeping muted colors dis
   const [r, g, b] = sample([128, 96, 150]);
   assert.ok(b > r && r > g && b - g > (150 - 96) / 255);
 });
+
+test('a flat fractional color renders uniformly without a repeating pixel pattern', () => {
+  const flat = new Float32Array(N * N * 4);
+  for (let i = 0; i < flat.length; i += 4) flat.set([0.21, 0.135, 0.37, 1], i);
+  const pixels = rasterizeField(flat, 137);
+  const expected = [54, 34, 94, 255];
+  assert.ok(pixels.every((channel, i) => channel === expected[i % 4]));
+});

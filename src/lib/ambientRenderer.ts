@@ -50,7 +50,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
         // without introducing colours or repeating the artwork itself.
         vec2 d=p-.5;
         vec2 reflected=clamp(vec2(.86*d.x-.50*d.y,.50*d.x+.86*d.y)+.5,.004,.996);
-        vec3 c=mix(sampleCover(p),sampleCover(reflected),.29);
+        vec3 c=mix(sampleCover(p),sampleCover(reflected),.19);
         float luma=dot(c,vec3(.2126,.7152,.0722));
         vec3 vivid=mix(vec3(luma),c,1.06);
         float read=smoothstep(.36,.94,q.x);
@@ -59,11 +59,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
         vec3 dark=vec3(.015)+max(vivid,vec3(0.))*exposure;
         vec3 pale=mix(vec3(.97),vivid,.31+stage*.06);
         vec3 color=mix(dark,pale,light);
-        // Stable four-level ordered rounding, far below a visible noise layer.
-        float a=mod(floor(gl_FragCoord.x),2.);
-        float b=mod(floor(gl_FragCoord.y),2.);
-        float threshold=(2.*a+b+.5)/4.-.5;
-        gl_FragColor=vec4(color+threshold/255.,1.);
+        gl_FragColor=vec4(color,1.);
       }`,
     );
     gl.linkProgram(program);

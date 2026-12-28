@@ -25,7 +25,7 @@ function diffuse(src: Float32Array, dst: Float32Array, radius: number, stride: n
 // Grade luminance separately from color so vivid covers keep their hues as highlights dim.
 // Apply once to the floating-point field, before either renderer quantizes it.
 function ambientChannel(luma: number, chroma: number) {
-  const value = 0.012 + 0.8 * luma + 1.14 * chroma;
+  const value = 0.012 + 0.8 * luma + 1.12 * chroma;
   if (value < 0.045) return 0.045 * Math.exp((value - 0.045) / 0.045);
   if (value > 0.84) return 1 - 0.16 * Math.exp((0.84 - value) / 0.16);
   return value;
@@ -57,6 +57,42 @@ const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) 
 const encode = (x: number) =>
   x <= 0.0031308 ? 12.92 * x : 1.055 * Math.max(0, x) ** (1 / 2.4) - 0.055;
 
+// Anchor broad color regions to the cover. Interpolate the cell averages with
+// zero slope at each center, retaining a continuous surface between regions.
+const GRID = 6;
+const axis = Array.from({ length: N }, (_, index) => {
+  const position = clamp(((index + 0.5) * GRID) / N - 0.5, 0, GRID - 1);
+  const cell = Math.min(GRID - 2, Math.floor(position));
+  const t = position - cell;
+  return { cell, weight: t * t * (3 - 2 * t) };
+});
+
+function coverGrid(samples: Float32Array) {
+  const grid = new Float32Array(GRID * GRID * 4);
+  for (let y = 0; y < N; y++) {
+    const row = Math.floor(((y + 0.5) * GRID) / N);
+    for (let x = 0; x < N; x++) {
+      const column = Math.floor(((x + 0.5) * GRID) / N);
+      const dest = (row * GRID + column) * 4;
+      const src = (y * N + x) * 4;
+      for (let c = 0; c < 4; c++) grid[dest + c] += samples[src + c];
+    }
+  }
+  for (let i = 0; i < grid.length; i += 4) {
+    const weight = Math.max(0.001, grid[i + 3]);
+    for (let c = 0; c < 3; c++) grid[i + c] = encode(grid[i + c] / weight);
+  }
+  return (x: number, y: number, c: number) => {
+    const u = axis[x],
+      v = axis[y];
+    const top = (v.cell * GRID + u.cell) * 4 + c;
+    const bottom = top + 4 * GRID;
+    const a = grid[top] + u.weight * (grid[top + 4] - grid[top]);
+    const b = grid[bottom] + u.weight * (grid[bottom + 4] - grid[bottom]);
+    return a + v.weight * (b - a);
+  };
+}
+
 export function spatialField(data: Uint8ClampedArray): Float32Array {
   const detail = new Float32Array(N * N * 4);
   const scratch = new Float32Array(detail.length);
@@ -70,14 +106,10 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
     const w = (data[i + 3] / 255) * (1 + 0.3 * chroma);
     detail.set([decode(r) * w, decode(g) * w, decode(b) * w, w], i);
   }
-  for (const radius of [3, 4, 5]) {
+  const grid = coverGrid(detail);
+  for (const radius of [3, 4, 5, 6]) {
     diffuse(detail, scratch, radius, 4);
     diffuse(scratch, detail, radius, N * 4);
-  }
-  const broad = detail.slice();
-  for (const radius of [9, 12]) {
-    diffuse(broad, scratch, radius, 4);
-    diffuse(scratch, broad, radius, N * 4);
   }
   const field = new Float32Array(detail.length);
   for (let y = 0; y < N; y++)
@@ -85,11 +117,8 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
       const i = (y * N + x) * 4,
         u = x / (N - 1),
         v = y / (N - 1);
-      const local = Math.max(0.001, detail[i + 3]),
-        wide = Math.max(0.001, broad[i + 3]);
-      const rgb = [0, 1, 2].map((c) =>
-        encode((0.76 * detail[i + c]) / local + (0.24 * broad[i + c]) / wide),
-      );
+      const local = Math.max(0.001, detail[i + 3]);
+      const rgb = [0, 1, 2].map((c) => 0.72 * encode(detail[i + c] / local) + 0.28 * grid(x, y, c));
       const luma = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
       const top = Math.exp(-5 * ((u - 0.23) ** 2 + (v - 0.18) ** 2));
       const low = Math.exp(-6 * ((u - 0.82) ** 2 + (v - 0.79) ** 2));
@@ -102,13 +131,6 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
       field[i + 3] = 1;
     }
   return field;
-}
-
-// An ordered sub-code-value threshold is used only at the final 8-bit boundary.
-// It is spatially stable, not random grain, animated noise, or a scratch overlay.
-const ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-export function finalQuantize(value: number, x: number, y: number) {
-  return clamp(Math.floor(255 * value + (ORDER[(y % 4) * 4 + (x % 4)] + 0.5) / 16), 0, 255);
 }
 
 // Lightly tinted track colours come from separate parts of the same spatial field.
@@ -148,7 +170,7 @@ export function rasterizeField(field: Float32Array, size: number) {
           bottom = top + N * 4;
         const a = field[top] + u * (field[top + 4] - field[top]);
         const b = field[bottom] + u * (field[bottom + 4] - field[bottom]);
-        rgba[dest + c] = finalQuantize(a + v * (b - a), x, y);
+        rgba[dest + c] = 255 * (a + v * (b - a));
       }
       rgba[dest + 3] = 255;
     }
