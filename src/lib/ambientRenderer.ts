@@ -44,19 +44,21 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
       }
       void main(){
         vec2 q = vec2(uv.x, 1.0 - uv.y);
-        vec2 wave = vec2(sin(5.1*q.y + phase), cos(4.7*q.x - phase*.78));
-        wave += .57 * vec2(cos(4.3*q.x - 2.1*q.y - phase*.61), sin(5.*q.y + phase*.8));
-        vec2 p = .012 + .976 * (q + wave * .51 * q * (1. - q));
-        // Extend the sleeve colors into the controls with a soft reflected edge.
-        vec2 local = (p - vec2(.30, .5)) * vec2(1.52, 1.03) + .5;
-        local = .5 + .49*sin((local - .5)*2.64);
-        vec3 c = mix(sampleCover(p), sampleCover(local), .22 + stage*.36);
+        // Offset the interior in two independent directions. The smooth
+        // envelope keeps the boundary fixed even as highlights drift apart.
+        vec2 swing = vec2(sin(phase*.83), cos(phase*1.07));
+        vec2 bend = vec2(sin(5.4*q.y+phase), cos(5.1*q.x-phase*.72));
+        vec2 flow = .37*bend + .21*swing;
+        flow += .25*vec2(cos(5.*q.x-2.6*q.y-phase*.91), sin(4.2*q.y+2.*q.x+phase*.73));
+        vec2 p = .012 + .976*(q + flow*q*(1.-q));
+        vec2 reflected = .5 + .49*sin((p-vec2(.30,.5))*vec2(4.1,2.7)+.3*swing);
+        vec3 c = mix(sampleCover(p), sampleCover(reflected), .085 + stage*.31);
         float luma = dot(c,vec3(.2126,.7152,.0722));
         vec3 vivid = mix(vec3(luma),c,1.23);
         float highlight = smoothstep(.25,.95,luma);
         float reading = smoothstep(.38,.79,q.x);
-        float gain = mix(.71 - .29*highlight, .94 - .17*reading - .24*highlight*reading, stage);
-        vec3 dark = vec3(.022,.024,.037) + max(vivid,vec3(0.))*gain;
+        float gain = mix(.51 - .19*highlight, .84 - .15*reading - .23*highlight*reading, stage);
+        vec3 dark = vec3(.039,.033,.049) + max(vivid,vec3(0.))*gain;
         vec3 pale = mix(vec3(.985,.984,1.), vivid, .24 + stage*.07);
         vec3 color = mix(dark,pale,light);
         // Stable sub-level rounding suppresses contour lines without animated grain.
@@ -140,7 +142,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     frame = 0;
     if (!enabled || gl!.isContextLost() || !current) return;
     if (sizeDirty || !last || now - last >= (stage || now - started < 850 ? 31 : 75) || !active) {
-      if (active && last) clock += Math.min(110, now - last) / (stage ? 6200 : 10200);
+      if (active && last) clock += Math.min(110, now - last) / (stage ? 4750 : 6900);
       last = now;
       if (sizeDirty) resizeSurface();
       const t = still ? 1 : Math.max(0, Math.min(1, (now - started) / 850));

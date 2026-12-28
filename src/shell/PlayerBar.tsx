@@ -5,15 +5,14 @@ import { Artwork } from '@/components/Artwork';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
 import { Favorite, TrackMenu, Transport, VolumeControl, Scrubber } from '@/components/PlayerControls';
-import { DockLens } from './DockLens';
+import { GlassLens } from '@/components/GlassLens';
 import '@/styles/dock.css';
 import { List, LyricsSymbol, Volume2, VolumeX, VyuneMark } from '@/components/symbols/SfIcons';
 export function PlayerBar() {
-  let dock!: HTMLElement;
   const [volumeOpen, setVolumeOpen] = createSignal(false);
   return (
-    <footer ref={dock} class="pc-dock pc-dock-glass" aria-label="Audio player">
-      <DockLens dock={dock} />
+    <footer class="pc-dock pc-dock-glass" aria-label="Audio player">
+      <GlassLens capsule />
       <Transport compact />
       <Show
         when={p.current()}
@@ -104,6 +103,7 @@ export function PlayerBar() {
           </button>
           <Show when={volumeOpen()}>
             <div class="pc-volume-pop pc-reading-glass">
+              <GlassLens />
               <VolumeControl />
             </div>
           </Show>

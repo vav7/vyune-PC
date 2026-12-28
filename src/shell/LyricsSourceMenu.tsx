@@ -1,3 +1,4 @@
+import { GlassLens } from '@/components/GlassLens';
 import { createEffect, createSignal, For, Show, onCleanup } from 'solid-js';
 import { Check, ChevronDown } from '@/components/symbols/SfIcons';
 import { playerStore as p } from '@/store/player';
@@ -79,6 +80,7 @@ export function LyricsSourceMenu() {
       </button>
       <Show when={sources()}>
         <div class="pc-source-menu pc-reading-glass">
+            <GlassLens />
           <strong>Lyrics source</strong>
           <Show when={p.lyricsCached() || p.lyricsUsingLocalFallback()}>
             <small>{p.lyricsCached() ? 'Saved on this device' : 'Using the local engine'}</small>

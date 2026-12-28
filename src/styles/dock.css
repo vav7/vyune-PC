@@ -32,11 +32,9 @@
   }
 }
 .pc-dock-glass {
-  --tint: rgb(19 16 22 / 61%);
-  --edge: #ffffff35;
-  --light: #ffffff5c;
-  background: linear-gradient(172deg, #ffffff12, transparent 48%, #0001), var(--tint);
-  backdrop-filter: blur(14px) saturate(165%) var(--dock-refraction, brightness(1));
+  --tint: rgb(22 19 22 / 72%);
+  --edge: #ffffff24;
+  --light: #ffffff35;
   box-shadow:
     inset 0 0 0 1px var(--edge),
     inset 0 1px 0 var(--light),
@@ -55,11 +53,11 @@ html[data-vy-theme='light'] .pc-dock-glass {
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
+  z-index: -1;
   background:
-    radial-gradient(ellipse 112px 46px at var(--shine-x, 24%) 0, #fff3, transparent),
-    linear-gradient(112deg, #ffffff13, transparent 11% 89%, #ffffff0d);
-  opacity: 0.36;
-  transition: opacity 260ms ease;
+    radial-gradient(ellipse 160px 46px at var(--shine-x, 24%) 0, #ffffff10, transparent),
+    linear-gradient(172deg, #ffffff0b, transparent 50%), var(--tint);
+  backdrop-filter: blur(22px) saturate(150%) var(--refraction, brightness(1));
 }
 html:not([data-opaque]) .pc-dock-glass::after {
   content: '';
@@ -68,13 +66,10 @@ html:not([data-opaque]) .pc-dock-glass::after {
   inset: 0;
   padding: 1px;
   border-radius: inherit;
-  background: linear-gradient(112deg, #fff8, transparent 12% 82%, #fff5),
-    radial-gradient(ellipse 155px 48px at var(--shine-x, 34%) 0, #fffa, transparent);
+  background: linear-gradient(112deg, #ffffff45, transparent 13% 82%, #ffffff30),
+    radial-gradient(ellipse 155px 48px at var(--shine-x, 34%) 0, #ffffff60, transparent);
   mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
   mask-composite: exclude;
-}
-html:not([data-opaque]) .pc-dock-glass:hover::before {
-  opacity: 1;
 }
 html[data-opaque] .pc-dock-glass::before {
   display: none;

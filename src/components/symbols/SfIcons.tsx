@@ -133,6 +133,12 @@ export const ListEnd = symbol(() => (
     <path d="M4 17h7" />
   </>
 ));
+export const Restart = symbol(() => (
+  <path stroke-width="2" d="M5.3 7.25a8.3 8.3 0 1 1-1.2 7.3M5.3 2.9v4.7H10"/>
+));
+export const Autoplay = symbol(() => (
+  <path stroke-width="2.15" d="M12 12c-2.2-3.26-3.8-5.1-6.1-5.1-5.52 0-5.52 10.2 0 10.2 4.35 0 7.85-10.2 12.2-10.2 5.52 0 5.52 10.2 0 10.2-2.3 0-3.9-1.84-6.1-5.1Z"/>
+));
 export const ListStart = symbol(() => (
   <>
     <path d="M9 5.5h12M9 12h12M9 18.5h12" />

@@ -46,10 +46,43 @@ export function idleField(): Float32Array {
   return field;
 }
 
+// Collect distinct chromatic regions before diffusion can average small marks
+// into the surrounding ink. Each hue retains a weighted position on the sleeve.
+function coverAccents(data: Uint8ClampedArray) {
+  const bins = Array.from({ length: 16 }, () => ({ mass: 0, x: 0, y: 0, rgb: [0, 0, 0] }));
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i] / 255,
+      g = data[i + 1] / 255,
+      b = data[i + 2] / 255;
+    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+    if (chroma < 0.095) continue;
+    const angle = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b);
+    const bin = bins[(Math.round((angle * 8) / Math.PI) + 16) % 16];
+    const mass = (chroma * chroma * data[i + 3]) / 255;
+    bin.mass += mass;
+    bin.x += (mass * ((i / 4) % N)) / (N - 1);
+    bin.y += (mass * Math.floor(i / (4 * N))) / (N - 1);
+    for (let c = 0; c < 3; c++) bin.rgb[c] += (mass * data[i + c]) / 255;
+  }
+  const peaks: number[] = [];
+  for (const k of bins.map((_, i) => i).sort((a, b) => bins[b].mass - bins[a].mass)) {
+    if (bins[k].mass < 1 || peaks.length === 6) break;
+    if (peaks.every((j) => Math.abs(j - k) > 1 && Math.abs(j - k) < 15)) peaks.push(k);
+  }
+  return peaks.map((k) => {
+    const { mass, x, y, rgb } = bins[k];
+    // Separate neighboring hues without moving an accent to the opposite edge.
+    const u = clamp(x / mass + 0.12 * Math.sin(k * 2.4), 0.1, 0.9);
+    const v = clamp(y / mass + 0.13 * Math.cos(k * 2.4), 0.12, 0.88);
+    return { u, v, rgb: rgb.map((c) => c / mass), strength: Math.min(0.86, 0.21 * Math.log1p(mass)) };
+  });
+}
+
 // Keep the entire scene in floating point until the display or PNG conversion.
 export function spatialField(data: Uint8ClampedArray): Float32Array {
   const field = new Float32Array(N * N * 4);
   const scratch = new Float32Array(field.length);
+  const accents = coverAccents(data);
   for (let i = 0; i < data.length && i < field.length; i += 4) {
     const r = data[i] / 255,
       g = data[i + 1] / 255,
@@ -73,9 +106,18 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
       const u = x / (N - 1);
       const i = (y * N + x) * 4;
       const weight = Math.max(0.001, field[i + 3]);
-      const r = field[i] / weight,
-        g = field[i + 1] / weight,
-        b = field[i + 2] / weight;
+      let total = 1;
+      for (let c = 0; c < 3; c++) field[i + c] /= weight;
+      for (const accent of accents) {
+        const d = (u - accent.u) ** 2 + 0.85 * (v - accent.v) ** 2;
+        const influence = accent.strength * Math.exp(-13 * d);
+        total += influence;
+        for (let c = 0; c < 3; c++) field[i + c] += accent.rgb[c] * influence;
+      }
+      for (let c = 0; c < 3; c++) field[i + c] /= total;
+      const r = field[i],
+        g = field[i + 1],
+        b = field[i + 2];
       const luminance = 0.213 * r + 0.715 * g + 0.072 * b;
       const chroma = Math.max(r, g, b) - Math.min(r, g, b);
       // Preserve the cover's light/dark range. A dimmer saddle separates two
@@ -86,7 +128,7 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
       const brightness = 0.028 + exposure * (0.78 * luminance + 0.16 * Math.sqrt(luminance));
       const saturation = exposure * (1.12 + 1.28 / (1 + 3 * chroma));
       for (let c = 0; c < 3; c++) {
-        const channel = brightness + saturation * (field[i + c] / weight - luminance);
+        const channel = brightness + saturation * (field[i + c] - luminance);
         // A soft shoulder avoids clipped flat color patches on vivid covers.
         field[i + c] =
           channel > 0.82

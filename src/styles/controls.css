@@ -121,16 +121,43 @@
   color: #fff;
   text-align: left;
 }
+.pc-track-menu.pc-reading-glass,
+.pc-volume-pop.pc-reading-glass,
+.pc-source-menu.pc-reading-glass {
+  --refraction: brightness(1);
+  backdrop-filter: var(--haze) var(--refraction);
+  background: linear-gradient(155deg, #ffffff0d, transparent 46%), rgb(18 17 23 / 72%);
+  box-shadow:
+    inset 0 1px 0 #ffffff1f,
+    0 10px 32px #0004;
+  border: 1px solid #ffffff24;
+  font-size: 14px;
+  font-weight: 520;
+}
 .pc-track-menu button {
   display: flex;
   align-items: center;
-  gap: 13px;
-  min-height: 42px;
+  gap: 12px;
+  min-height: 40px;
   padding: 8px 12px;
   width: 100%;
   border-radius: 10px;
   color: inherit;
   text-align: left;
+}
+.pc-track-menu button > svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.pc-track-menu button:nth-last-child(2) {
+  margin-top: 7px;
+  position: relative;
+}
+.pc-track-menu button:nth-last-child(2)::before {
+  content: '';
+  position: absolute;
+  inset: -4px 10px auto;
+  height: 1px;
+  background: var(--vy-line);
 }
 .pc-track-menu button:focus-visible,
 .pc-track-menu button:hover {

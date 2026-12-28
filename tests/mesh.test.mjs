@@ -67,3 +67,19 @@ test('empty queue colors remain independent of cover sampling', () => {
   spatialField(artwork(() => [220, 90, 24]));
   assert.deepEqual(idleField(), original);
 });
+
+test('distinct small blue and violet marks spread beyond their edges on a red sleeve', () => {
+  const field = spatialField(
+    artwork((x, y) => {
+      if (Math.hypot(x - 15, y - 12) < 3) return [25, 55, 255];
+      if (Math.hypot(x - 12, y - 51) < 4) return [193, 32, 255];
+      return x > 35 ? [210, 19, 31] : [27, 22, 24];
+    }),
+  );
+  const blue = at(field, 20, 15);
+  const violet = at(field, 17, 48);
+  const red = at(field, 49, 41);
+  assert.ok(blue[2] > blue[0] + 0.12);
+  assert.ok(violet[2] > violet[1] + 0.12 && violet[0] > violet[1] + 0.07);
+  assert.ok(red[0] > red[2] + 0.25);
+});

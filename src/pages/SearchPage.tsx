@@ -1,3 +1,4 @@
+import { GlassLens } from '@/components/GlassLens';
 import { ShelfRail } from '@/components/ShelfRail';
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, on, Show } from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
@@ -245,6 +246,7 @@ export default function SearchPage() {
         </form>
         <Show when={open() && choices().length}>
           <div id="pc-suggestion-list" role="listbox" class="pc-search-suggestions pc-reading-glass">
+            <GlassLens />
             <For each={choices()}>
               {(choice, i) => (
                 <div

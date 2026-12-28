@@ -1,3 +1,4 @@
+import { GlassLens } from '@/components/GlassLens';
 import { createEffect, createSignal, Show } from 'solid-js';
 import { playerStore as p } from '@/store/player';
 import { formatTime, formatRemaining } from '@/lib/format';
@@ -12,6 +13,9 @@ import {
   Ellipsis,
   Star,
   List,
+  ListStart,
+  Restart,
+  Autoplay,
   Check,
 } from './symbols/SfIcons';
 import { libraryStore } from '@/store/library';
@@ -125,6 +129,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
   let root!: HTMLDivElement;
   const [open, setOpen] = createSignal(false);
   const close = () => setOpen(false);
+  const liked = () => !!p.current() && libraryStore.isFavorite(p.current()!.id);
   return (
     <div
       ref={root}
@@ -151,6 +156,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
       </button>
       <Show when={open()}>
         <div class="pc-track-menu pc-reading-glass" role="group" aria-label="Track actions">
+          <GlassLens />
           <button
             onClick={() => {
               const t = p.current();
@@ -158,7 +164,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
               close();
             }}
           >
-            <List size={20} /> Play next
+            <ListStart size={20} /> Play next
           </button>
           <button
             onClick={() => {
@@ -167,7 +173,8 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
               close();
             }}
           >
-            <Star size={20} /> Favorite
+            <Star size={20} selected={liked()} />{' '}
+            {liked() ? 'Remove from Favorites' : 'Add to Favorites'}
           </button>
           <button
             onClick={() => {
@@ -179,10 +186,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
             <List size={20} /> Up Next
           </button>
           <button aria-pressed={p.autoplay()} onClick={() => p.setAutoplay(!p.autoplay())}>
-            <span class="pc-infinity" aria-hidden="true">
-              ∞
-            </span>{' '}
-            Autoplay
+            <Autoplay size={20} /> Autoplay
             <Show when={p.autoplay()}>
               <Check size={16} />
             </Show>
@@ -193,7 +197,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
               close();
             }}
           >
-            <Check size={18} /> Restart track
+            <Restart size={20} /> Restart track
           </button>
         </div>
       </Show>

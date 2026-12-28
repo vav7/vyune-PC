@@ -517,7 +517,7 @@ try {
     );
     await snap('home-playing');
     const dock = page.locator('footer.pc-dock');
-    assert.match(await dock.evaluate((el) => getComputedStyle(el).backdropFilter), /url\(.*dock-lens/);
+    assert.match(await dock.evaluate((el) => getComputedStyle(el, '::before').backdropFilter), /url\(.*glass-lens/);
     const glass = await dock.evaluate(async (el) => {
       const image = new Image();
       image.src = el.querySelector('feImage').getAttribute('href');
@@ -539,12 +539,20 @@ try {
     });
     assert.equal(glass.width, glass.target);
     assert.ok(glass.left > 160 && glass.right < 96 && Math.abs(glass.center - 128) <= 1);
-    await dock.evaluate((el) => el.style.setProperty('--dock-refraction', 'brightness(1)'));
+    await dock.evaluate((el) => el.style.setProperty('--refraction', 'brightness(1)'));
     await snap('dock-without-refraction');
     await dock.evaluate((el) => {
       const id = el.querySelector('filter').id;
-      el.style.setProperty('--dock-refraction', 'url(#' + id + ')');
+      el.style.setProperty('--refraction', 'url(#' + id + ')');
     });
+    await dock.locator('.pc-dock-credit').hover();
+    await dock.getByRole('button', { name: 'More options' }).click();
+    const menu = dock.getByRole('group', { name: 'Track actions' });
+    await menu.waitFor();
+    assert.match(await menu.evaluate((el) => getComputedStyle(el).backdropFilter), /glass-lens/);
+    await snap('player-actions');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
   });
   await check('Fullscreen square and separate lyrics', async () => {
     await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).click();

@@ -13,8 +13,6 @@
 }
 @media (max-width: 1279px) {
   :root {
-  --haze: blur(32px) saturate(175%) brightness(0.93);
-  --haze-tint: linear-gradient(150deg, #fff1, transparent 40%), #12121670;
     --sidebar-w: 220px;
     --gutter: 28px;
     --panel-w: 300px;

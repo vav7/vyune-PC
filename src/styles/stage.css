@@ -366,10 +366,6 @@ html[data-vy-theme='light'] .pc-stage {
     inset 0 0 0 1.5px var(--vy-accent),
     var(--stage-shadow);
 }
-.pc-infinity {
-  font-size: 27px;
-  line-height: 1;
-}
 .pc-focus-lyrics {
   overflow: hidden;
 }
@@ -456,7 +452,7 @@ html[data-vy-theme='light'] .pc-stage {
   box-shadow:
     inset 0 1px 0 var(--stage-glint),
     0 16px 46px #0004;
-  backdrop-filter: blur(36px) saturate(155%);
+  backdrop-filter: var(--haze) var(--refraction, brightness(1));
 }
 .pc-stage :is(.pc-icon, .pc-source-trigger, .pc-transport button) {
   transition:
