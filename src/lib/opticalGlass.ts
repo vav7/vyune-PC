@@ -1,6 +1,6 @@
 import { appearance } from '@/store/appearance';
 import { onCleanup, createEffect, type Accessor } from 'solid-js';
-import { opticalPixel, profiles, type GlassKind } from './opticalProfile';
+import { paintLens, profiles, type GlassKind } from './opticalProfile';
 
 declare module 'solid-js' {
   namespace JSX {
@@ -43,31 +43,14 @@ function texture(w: number, h: number, kind: GlassKind, corner: number) {
     return old;
   }
   const canvas = document.createElement('canvas');
-  const ratio = Math.min(1, 960 / w, 480 / h);
+  const ratio = Math.min(1, 960 / w, 480 / h, Math.sqrt(64000 / (w * h)));
   canvas.width = Math.max(1, Math.ceil(w * ratio));
   canvas.height = Math.max(1, Math.ceil(h * ratio));
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const map = ctx.createImageData(canvas.width, canvas.height);
   const shine = ctx.createImageData(canvas.width, canvas.height);
-  for (let y = 0; y < canvas.height; y++)
-    for (let x = 0; x < canvas.width; x++) {
-      const p = opticalPixel(
-        ((x + 0.5) * w) / canvas.width,
-        ((y + 0.5) * h) / canvas.height,
-        w,
-        h,
-        kind,
-        corner,
-      );
-      const i = (y * canvas.width + x) * 4;
-      map.data[i] = p.r;
-      map.data[i + 1] = p.g;
-      map.data[i + 2] = 128;
-      map.data[i + 3] = 255;
-      shine.data[i] = shine.data[i + 1] = shine.data[i + 2] = 255;
-      shine.data[i + 3] = p.shine;
-    }
+  paintLens(map.data, shine.data, canvas.width, canvas.height, w, h, kind, corner);
   ctx.putImageData(map, 0, 0);
   const mapUrl = canvas.toDataURL('image/png');
   ctx.putImageData(shine, 0, 0);
@@ -154,7 +137,8 @@ export function opticalGlass(el: HTMLElement, value: Accessor<GlassKind>) {
     };
     const ro = new ResizeObserver(queue);
     ro.observe(el);
-    refresh();
+    // Let the first paint and focus settle before rasterizing a new lens.
+    queue();
     onCleanup(() => {
       clearTimeout(timer);
       ro.disconnect();

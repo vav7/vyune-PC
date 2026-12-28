@@ -59,14 +59,21 @@ export function PlayerBar() {
                   </A>
                 </strong>
                 <small>
-                  <For each={track().artists}>
-                    {(name, i) => (
-                      <>
-                        <Show when={i() > 0}>, </Show>
-                        <A href={artistPath(name, track().artistIds?.[i()])}>{name}</A>
-                      </>
-                    )}
-                  </For>
+                  <Show
+                    when={p.status() === 'error' && track().source === 'yt'}
+                    fallback={
+                      <For each={track().artists}>
+                        {(name, i) => (
+                          <>
+                            <Show when={i() > 0}>, </Show>
+                            <A href={artistPath(name, track().artistIds?.[i()])}>{name}</A>
+                          </>
+                        )}
+                      </For>
+                    }
+                  >
+                    <button onClick={() => p.watch(track())}>Open video player</button>
+                  </Show>
                 </small>
               </span>
               <TrackMenu class="pc-dock-options" />

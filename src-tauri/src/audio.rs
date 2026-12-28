@@ -19,6 +19,8 @@ use tauri::{AppHandle, Emitter};
 
 use crate::models::PlaybackState;
 
+type StateSink = Arc<dyn Fn(PlaybackState) + Send + Sync>;
+
 // Parallel block-based seek-aware downloader:
 // Block 0 is small (32 KB) so decoding starts almost instantly while 4 workers pull ahead.
 const FIRST_BLOCK: u64 = 32 * 1024;
@@ -230,7 +232,7 @@ impl Read for BlockReader {
             g = ng;
         }
         if g.aborted {
-            return Err(io::Error::new(io::ErrorKind::Interrupted, "aborted"));
+            return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "aborted"));
         }
         if let Some(ref err) = g.error {
             return Err(io::Error::new(io::ErrorKind::Other, err.clone()));
@@ -284,6 +286,9 @@ async fn probe_content_length(client: &Client, url: &str, ua: &str) -> Option<u6
         .send()
         .await
         .ok()?;
+    if !res.status().is_success() {
+        return None;
+    }
     if let Some(cr) = res
         .headers()
         .get("content-range")
@@ -297,7 +302,9 @@ async fn probe_content_length(client: &Client, url: &str, ua: &str) -> Option<u6
             return Some(tot);
         }
     }
-    res.content_length()
+    (res.status() == reqwest::StatusCode::OK)
+        .then(|| res.content_length())
+        .flatten()
 }
 
 /// Spawn 4 concurrent range workers filling `buf`.
@@ -346,11 +353,22 @@ pub(crate) fn spawn_parallel_download(
                     };
 
                     match req.send().await {
-                        Ok(resp) if resp.status().is_success() || resp.status().as_u16() == 206 => {
+                        Ok(resp) if resp.status().is_success() => {
                             match resp.bytes().await {
-                                Ok(bytes) if !bytes.is_empty() => {
+                                Ok(bytes) if bytes.len() as u64 == end - start + 1 => {
                                     b.put(idx, bytes.to_vec());
                                     break;
+                                }
+                                Ok(bytes) if bytes.len() as u64 == b.total => {
+                                    // A server may ignore Range and send the complete file.
+                                    for i in 0..block_count(b.total) {
+                                        if stop.load(Ordering::Acquire) {
+                                            return;
+                                        }
+                                        let (first, last) = b.range(i);
+                                        b.put(i, bytes[first as usize..=last as usize].to_vec());
+                                    }
+                                    return;
                                 }
                                 Ok(_) | Err(_) => {
                                     attempt += 1;
@@ -359,13 +377,15 @@ pub(crate) fn spawn_parallel_download(
                         }
                         Ok(resp) => {
                             let code = resp.status().as_u16();
-                            if (code == 403 || code >= 500) && is_gv {
+                            if code >= 500 && is_gv {
                                 let mut slot = u.lock().await;
                                 if let Some(backup) = second_host(&slot) {
                                     *slot = backup;
                                 }
                             }
-                            if attempt >= MAX_RETRIES {
+                            if attempt >= MAX_RETRIES
+                                || matches!(code, 400 | 401 | 403 | 404 | 410 | 416)
+                            {
                                 b.fail(format!("HTTP {code} fetching audio block {idx}"));
                                 return;
                             }
@@ -379,7 +399,7 @@ pub(crate) fn spawn_parallel_download(
                                 }
                             }
                             if attempt >= MAX_RETRIES {
-                                b.fail(format!("Network error: {e}"));
+                                b.fail(format!("Network error: {}", e.without_url()));
                                 return;
                             }
                             attempt += 1;
@@ -451,6 +471,15 @@ pub struct AudioEngine {
 
 impl AudioEngine {
     pub fn new(app: AppHandle, client: Client) -> Self {
+        Self::start(
+            Arc::new(move |state| {
+                let _ = app.emit("playback:state", state);
+            }),
+            client,
+        )
+    }
+
+    fn start(app: StateSink, client: Client) -> Self {
         let (tx, rx) = mpsc::channel::<ControlMsg>();
         let volume_bits = Arc::new(AtomicU32::new(0.85_f32.to_bits()));
         let state = Arc::new(Mutex::new(PlaybackState {
@@ -535,9 +564,11 @@ impl AudioEngine {
     }
 }
 
-fn emit_state(app: &AppHandle, state: &Arc<Mutex<PlaybackState>>) {
+fn emit_state(app: &StateSink, state: &Arc<Mutex<PlaybackState>>) {
     if let Ok(s) = state.lock() {
-        let _ = app.emit("playback:state", s.clone());
+        let snapshot = s.clone();
+        drop(s);
+        app(snapshot);
     }
 }
 
@@ -652,7 +683,7 @@ fn open_warm_output(
 }
 
 fn audio_supervisor(
-    app: AppHandle,
+    app: StateSink,
     client: Client,
     rx: mpsc::Receiver<ControlMsg>,
     volume_bits: Arc<AtomicU32>,
@@ -856,7 +887,7 @@ fn audio_supervisor(
 
 #[allow(clippy::too_many_arguments)]
 fn decoder_worker(
-    app: AppHandle,
+    app: StateSink,
     client: Client,
     state: Arc<Mutex<PlaybackState>>,
     job_rx: mpsc::Receiver<DecodeJob>,
@@ -889,7 +920,7 @@ fn decoder_worker(
 
 #[allow(clippy::too_many_arguments)]
 fn decode_single_job(
-    app: &AppHandle,
+    app: &StateSink,
     client: &Client,
     state: &Arc<Mutex<PlaybackState>>,
     job: &DecodeJob,
@@ -900,6 +931,9 @@ fn decode_single_job(
     clear_ring: &Arc<AtomicBool>,
     played_frames: &Arc<AtomicU64>,
 ) {
+    if job.stop_flag.load(Ordering::Acquire) {
+        return;
+    }
     let fail = |msg: String| {
         if !job.stop_flag.load(Ordering::Relaxed) {
             eprintln!("[audio] fail ({}): {msg}", job.track_id);
@@ -920,7 +954,16 @@ fn decode_single_job(
             let c = client.clone();
             let u = job.url.clone();
             let ua = job.user_agent.clone();
-            match tauri::async_runtime::block_on(probe_content_length(&c, &u, &ua)) {
+            match tauri::async_runtime::block_on(async {
+                tokio::select! {
+                    result = probe_content_length(&c, &u, &ua) => result,
+                    _ = async {
+                        while !job.stop_flag.load(Ordering::Acquire) {
+                            tokio::time::sleep(Duration::from_millis(40)).await;
+                        }
+                    } => None,
+                }
+            }) {
                 Some(len) if len > 0 => len,
                 _ => {
                     fail("Could not determine audio stream length".to_string());
@@ -931,7 +974,15 @@ fn decode_single_job(
     };
 
     let buf = BlockBuffer::new(total);
-    if let Ok(mut slot) = job.buf_slot.lock() {
+    // Publish under the same lock used by cancel. A cancelled probe has no
+    // workers left to wake a reader waiting for the first block.
+    {
+        let Ok(mut slot) = job.buf_slot.lock() else {
+            return;
+        };
+        if job.stop_flag.load(Ordering::Acquire) {
+            return;
+        }
         *slot = Some(Arc::clone(&buf));
     }
 
@@ -987,11 +1038,12 @@ fn decode_single_job(
     };
 
     let mut format = probed.format;
-    let Some(track) = format
-        .tracks()
-        .iter()
-        .find(|t| t.codec_params.codec != CODEC_TYPE_NULL)
-    else {
+    let Some(track) = format.tracks().iter().find(|t| {
+        t.codec_params.codec != CODEC_TYPE_NULL
+            && symphonia::default::get_codecs()
+                .get_codec(t.codec_params.codec)
+                .is_some()
+    }) else {
         fail("No playable audio track found".to_string());
         return;
     };
@@ -999,7 +1051,7 @@ fn decode_single_job(
     let audio_track_id = track.id;
     let codec_params = track.codec_params.clone();
     let src_rate = codec_params.sample_rate.unwrap_or(44_100);
-    let src_channels = codec_params.channels.map(|c| c.count()).unwrap_or(2).max(1);
+
     let duration_sec = codec_params
         .n_frames
         .zip(codec_params.sample_rate)
@@ -1093,7 +1145,9 @@ fn decode_single_job(
         let packet = match format.next_packet() {
             Ok(p) => p,
             Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::UnexpectedEof => break,
-            Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::Interrupted => return,
+            Err(SymphoniaError::IoError(e)) if e.kind() == io::ErrorKind::ConnectionAborted => {
+                return
+            }
             Err(SymphoniaError::ResetRequired) => {
                 decoder.reset();
                 continue;
@@ -1118,8 +1172,9 @@ fn decode_single_job(
         };
 
         let spec = *decoded.spec();
+        let src_channels = spec.channels.count();
         let frames = decoded.frames();
-        if frames == 0 {
+        if frames == 0 || src_channels == 0 {
             continue;
         }
 
@@ -1189,11 +1244,18 @@ fn decode_single_job(
     }
 
     if !job.stop_flag.load(Ordering::Relaxed) {
-        let wait_start = Instant::now();
+        if !started_output {
+            fail("No decodable audio frames".to_string());
+            return;
+        }
+        let mut wait_start = Instant::now();
         while !job.stop_flag.load(Ordering::Relaxed)
             && producer.slots() < ring_capacity.saturating_sub(256)
             && wait_start.elapsed() < Duration::from_secs(3)
         {
+            if paused.load(Ordering::Acquire) {
+                wait_start = Instant::now();
+            }
             thread::sleep(Duration::from_millis(25));
         }
         if !job.stop_flag.load(Ordering::Relaxed) {
@@ -1207,3 +1269,6 @@ fn decode_single_job(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

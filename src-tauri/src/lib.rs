@@ -608,7 +608,20 @@ async fn play_track(state: State<'_, AppState>, track: Track) -> Result<(), Stri
         *rev = rev.wrapping_add(1);
         *rev
     };
-    let result = resolve_fastest_stream(&state, &track).await;
+    // A manual retry should not replay a failed URL from the queue or cache.
+    let previous = state.audio.get_state();
+    let retry = previous.status == "error"
+        && previous.track_id.as_deref() == Some(track.id.as_str())
+        && matches!(track.source.as_str(), "yt" | "saavn");
+    state.audio.stop();
+    let result = if retry {
+        if let Ok(mut cache) = state.stream_cache.lock() {
+            cache.remove(&(track.source.clone(), track.id.clone()));
+        }
+        resolve_catalog_stream(&state, &track).await
+    } else {
+        resolve_fastest_stream(&state, &track).await
+    };
     let rev = state
         .play_revision
         .lock()

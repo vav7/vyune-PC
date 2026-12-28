@@ -1,0 +1,51 @@
+.pc-video-dialog {
+  width: min(1080px, 92vw, calc((90vh - 56px) * 16 / 9));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  color: white;
+  background: #15151a;
+  border: 1px solid #ffffff26;
+  border-radius: 20px;
+  box-shadow: 0 24px 72px #0009;
+}
+.pc-video-dialog::backdrop {
+  background: #06060acc;
+}
+.pc-video-dialog header,
+.pc-video-dialog a,
+.pc-video-dialog button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pc-video-dialog header {
+  height: 56px;
+  padding: 0 12px 0 20px;
+  gap: 20px;
+}
+.pc-video-dialog strong {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pc-video-dialog a {
+  font-size: 14px;
+  color: #fffc;
+}
+.pc-video-dialog button {
+  padding: 8px;
+  background: #ffffff14;
+  border-radius: 50%;
+}
+.pc-video-dialog button:hover {
+  background: #ffffff29;
+}
+.pc-video-dialog iframe {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: black;
+  border: 0;
+}

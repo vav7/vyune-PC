@@ -1,4 +1,4 @@
-import { createEffect, createSignal, onCleanup } from 'solid-js';
+import { batch, createEffect, createSignal, onCleanup } from 'solid-js';
 import { api } from '@/lib/api';
 import { createLyricsStore } from './lyrics';
 import type { Track } from '@/lib/types';
@@ -6,6 +6,15 @@ import { uiStore } from './ui';
 import { libraryStore } from './library';
 
 const [queue, setQueue] = createSignal<Track[]>([]);
+type Video = Pick<Track, 'id' | 'title'>;
+const [video, setVideo] = createSignal<Video | null>(null);
+
+function watch(item: Video) {
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(item.id)) return;
+  if (status() === 'playing' || status() === 'loading') void pause();
+  setVideo({ id: item.id, title: item.title });
+}
+
 const [playingFrom, setPlayingFrom] = createSignal('Up Next');
 function queueOrigin() {
   const query = new URLSearchParams(location.search);
@@ -30,9 +39,9 @@ function queueOrigin() {
   }
 }
 const [index, setIndex] = createSignal<number>(-1);
-const [status, setStatus] = createSignal<'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'>(
-  'idle',
-);
+const [status, setStatus] = createSignal<
+  'idle' | 'loading' | 'playing' | 'paused' | 'ended' | 'error'
+>('idle');
 const [positionSec, setPositionSec] = createSignal<number>(0);
 const [durationSec, setDurationSec] = createSignal<number>(0);
 const [volume, setVolumeSignal] = createSignal<number>(0.85);
@@ -87,7 +96,8 @@ async function extendWithRadio(track: Track, revision: number) {
   radioLoadedFor = track.id;
   try {
     const recs = await api.getRadio(track.id);
-    if (revision !== playRevision || current()?.id !== track.id || !autoplay() || !recs.length) return;
+    if (revision !== playRevision || current()?.id !== track.id || !autoplay() || !recs.length)
+      return;
     const existing = queue();
     const seen = new Set(existing.map((t) => t.id));
     const fresh = recs.filter((t) => !seen.has(t.id));
@@ -102,7 +112,6 @@ async function extendWithRadio(track: Track, revision: number) {
 
 async function playAt(newIndex: number, newQueue?: Track[]) {
   const q = newQueue ?? queue();
-  if (newQueue) setQueue(newQueue);
   if (newIndex < 0 || newIndex >= q.length) return;
 
   const revision = ++playRevision;
@@ -110,10 +119,14 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
   seekGuardUntil = 0;
   uiStore.clearToast();
   const track = q[newIndex];
-  setIndex(newIndex);
-  setStatus('loading');
-  setPositionSec(0);
-  setVisualPosition(0);
+  batch(() => {
+    setVideo(null);
+    if (newQueue) setQueue(newQueue);
+    setIndex(newIndex);
+    setStatus('loading');
+    setPositionSec(0);
+    setVisualPosition(0);
+  });
   observedPosition = 0;
   observedAt = performance.now();
   setDurationSec(track.duration || 0);
@@ -310,18 +323,25 @@ function initListeners() {
     }
   });
   createEffect(() => {
-    if (status() !== 'playing') return;
+    if (status() !== 'playing' || (!uiStore.fullscreen() && uiStore.sidePanel() !== 'lyrics'))
+      return;
+    let previous = 0;
     let frame = requestAnimationFrame(tick);
     function tick(now: number) {
+      frame = requestAnimationFrame(tick);
+      if (now - previous < 15) return;
+      previous = now;
       const elapsed = Math.min(0.24, Math.max(0, (now - observedAt) / 1000));
       setVisualPosition(Math.min(durationSec() || Infinity, observedPosition + elapsed));
-      frame = requestAnimationFrame(tick);
     }
     onCleanup(() => cancelAnimationFrame(frame));
   });
 }
 
 export const playerStore = {
+  video,
+  watch,
+  closeVideo: () => setVideo(null),
   playingFrom,
   queue,
   index,

@@ -1,3 +1,4 @@
+import { MonitorPlay } from 'lucide-solid';
 import { GlassPopup } from '@/components/GlassPopup';
 import { opticalGlass } from '@/lib/opticalGlass';
 import { createEffect, createSignal, Show, type JSX } from 'solid-js';
@@ -220,6 +221,17 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
         >
           <List size={20} /> Up Next
         </button>
+        <Show when={p.current()?.source === 'yt'}>
+          <button
+            onClick={() => {
+              const track = p.current();
+              close();
+              if (track) p.watch(track);
+            }}
+          >
+            <MonitorPlay size={20} /> Open video player
+          </button>
+        </Show>
         <button aria-pressed={p.autoplay()} onClick={() => p.setAutoplay(!p.autoplay())}>
           <Autoplay size={20} /> Autoplay
           <Show when={p.autoplay()}>

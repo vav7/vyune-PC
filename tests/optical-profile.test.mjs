@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { opticalPixel, profiles } from '../src/lib/opticalProfile.ts';
+import { opticalPixel, paintLens, profiles } from '../src/lib/opticalProfile.ts';
 
 test('flat centre preserves foreground-facing field and opposed edges refract inward', () => {
   for (const kind of Object.keys(profiles)) {
@@ -51,4 +51,25 @@ test('switch lip has a convex outer rim and concave inner shoulder', () => {
   assert.ok(opticalPixel(1, 14, 40, 28, 'switch').r > 128);
   assert.ok(opticalPixel(7, 14, 40, 28, 'switch').r < 128);
   assert.equal(opticalPixel(20, 14, 40, 28, 'switch').r, 128);
+});
+
+test('repeated lens strips match full per-pixel evaluation', () => {
+  for (const [kind, w, h, width, height, r] of [
+    ['dock', 760, 64, 760, 64, 32],
+    ['reading', 320, 380, 233, 276, 22.5],
+    ['switch', 41, 23, 41, 23, 11.5],
+    ['control', 35, 35, 35, 35, 17.5],
+  ]) {
+    const map = new Uint8ClampedArray(width * height * 4);
+    const shine = new Uint8ClampedArray(map.length);
+    paintLens(map, shine, width, height, w, h, kind, r);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const p = opticalPixel(((x + 0.5) * w) / width, ((y + 0.5) * h) / height, w, h, kind, r);
+        const i = (y * width + x) * 4;
+        assert.equal(map[i], p.r);
+        assert.equal(map[i + 1], p.g);
+        assert.equal(shine[i + 3], p.shine);
+      }
+  }
 });

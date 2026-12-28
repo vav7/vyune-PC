@@ -142,6 +142,23 @@ const page = await browser.newPage({
 page.setDefaultTimeout(process.env.VY_GPU ? 45000 : 15000);
 await page.route('**/*', async (r) => {
   const url = r.request().url();
+  if (url.startsWith('https://www.youtube-nocookie.com/embed/performance-0?'))
+    return r.fulfill({
+      contentType: 'text/html',
+      body: `<video autoplay muted playsinline></video><script>
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        const video = document.querySelector('video');
+        video.srcObject = canvas.captureStream(20);
+        setInterval(() => {
+          ctx.fillStyle = 'rgb(0,80,' + (Date.now() % 255) + ')';
+          ctx.fillRect(0,0,300,150);
+        }, 50);
+        video.ontimeupdate = () => {
+          if (video.currentTime > 0.15) video.dataset.playing = 'true';
+        };
+      </script>`,
+    });
   if (url.startsWith(base)) return r.continue();
   if (motionFixture && url.startsWith(fakeArt)) {
     const file = new URL(url).pathname.split('/').at(-1);
@@ -171,6 +188,11 @@ await page.addInitScript(
     let next = 1;
     const callbacks = new Map(),
       listeners = new Map();
+    if (location.search === '?video-test') {
+      tracks[2].source = 'yt';
+      tracks[2].id = 'performance-0';
+      window.__failPlayback = true;
+    }
     window.__calls = [];
     window.__full = false;
     window.__race = false;
@@ -397,6 +419,7 @@ await page.addInitScript(
             return;
           case 'play_track': {
             const track = args.track;
+            if (window.__failPlayback) throw new Error('Stream unavailable');
             if (window.__race && track.id === 'demo-0') {
               await new Promise((resolve) => {
                 window.__resolveOld = resolve;
@@ -659,6 +682,12 @@ try {
     await dock.getByRole('button', { name: 'More options' }).click();
     const menu = dock.getByRole('group', { name: 'Track actions' });
     await menu.waitFor();
+    // Lens rasterization follows the first paint and the resize debounce.
+    await page.waitForFunction(
+      (el) => getComputedStyle(el).backdropFilter.includes('vy-optic-'),
+      await menu.elementHandle(),
+      { timeout: 3000 },
+    );
     assert.match(await menu.evaluate((el) => getComputedStyle(el).backdropFilter), /vy-optic-/);
     await snap('player-actions');
     await page.keyboard.press('Escape');
@@ -1160,6 +1189,12 @@ try {
       /^\/playlist\//,
     );
     await snap('artist-performances');
+    await live.locator('a').first().click();
+    const dialog = page.getByRole('dialog', { name: 'Live session 0' });
+    await dialog.frameLocator('iframe').locator('video[data-playing=true]').waitFor();
+    assert.match(await dialog.locator('iframe').getAttribute('src'), /autoplay=1/);
+    await dialog.getByRole('button', { name: 'Close video' }).click();
+    await page.locator('dialog.pc-video-dialog').waitFor({ state: 'detached' });
     await live.getByRole('button', { name: 'Show fewer' }).click();
     await page.getByRole('button', { name: 'About artist' }).click();
     await page.locator('#pc-artist-about:focus').waitFor();
@@ -1265,6 +1300,26 @@ try {
       );
     }
     await page.getByRole('button', { name: 'Exit full screen player' }).click();
+  });
+  await check('Unavailable audio, manual retry and video handoff', async () => {
+    await page.goto(base + '/?video-test');
+    await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
+    const dock = page.locator('footer.pc-dock');
+    await dock.getByRole('button', { name: 'Open video player' }).click();
+    await page.locator('dialog.pc-video-dialog').waitFor();
+    await page.keyboard.press('Escape');
+    await page.locator('dialog.pc-video-dialog').waitFor({ state: 'detached' });
+    await page.evaluate(() => (window.__failPlayback = false));
+    await dock.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => window.__calls.filter((c) => c.cmd === 'play_track').length === 2);
+    await dock.locator('.pc-dock-credit').hover();
+    await dock.getByRole('button', { name: 'More options' }).click();
+    await dock.getByRole('button', { name: 'Open video player' }).click();
+    await page.waitForFunction(() => window.__calls.some((c) => c.cmd === 'audio_pause'));
+    await page.getByRole('button', { name: 'Close video' }).click();
+    await dock.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    await dock.getByRole('button', { name: 'Play', exact: true }).click();
+    await page.waitForFunction(() => window.__calls.some((c) => c.cmd === 'audio_resume'));
   });
 } catch (e) {
   evidence.error = String(e);

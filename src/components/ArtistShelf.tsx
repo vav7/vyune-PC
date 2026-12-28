@@ -1,3 +1,4 @@
+import { playerStore } from '@/store/player';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Play } from '@/components/symbols/SfIcons';
 import { api } from '@/lib/api';
@@ -13,6 +14,11 @@ function ShelfItem(props: { item: Card }) {
         class="pc-media-card pc-performance"
         data-kind="video"
         href={'https://www.youtube.com/watch?v=' + encodeURIComponent(props.item.id)}
+        onClick={(event) => {
+          if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          playerStore.watch(props.item);
+        }}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={'Watch ' + props.item.title + ' on YouTube'}
