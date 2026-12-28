@@ -1,3 +1,5 @@
+import { GlassPopup } from '@/components/GlassPopup';
+import { playerPull } from '@/lib/playerMotion';
 import { A } from '@solidjs/router';
 import { artistPath, trackPath } from '@/lib/navigation';
 import { createSignal, For, Show } from 'solid-js';
@@ -16,7 +18,12 @@ import { List, LyricsSymbol, Volume2, VolumeX, VyuneMark } from '@/components/sy
 export function PlayerBar() {
   const [volumeOpen, setVolumeOpen] = createSignal(false);
   return (
-    <footer use:opticalGlass="dock" class="pc-dock pc-dock-glass" aria-label="Audio player">
+    <footer
+      use:opticalGlass="dock"
+      data-empty={!p.current()}
+      class="pc-dock pc-dock-glass"
+      aria-label="Audio player"
+    >
       <Transport compact />
       <Show
         when={p.current()}
@@ -30,8 +37,13 @@ export function PlayerBar() {
           <div class="pc-dock-media">
             <div class="pc-dock-credit">
               <button
+                title="Open Now Playing · Drag up to expand or sideways to change tracks"
                 aria-label={'Open full screen player for ' + track().title}
-                onClick={() => uiStore.setFullscreen(true)}
+                {...playerPull(
+                  true,
+                  () => uiStore.setFullscreen(true),
+                  (forward) => void (forward ? p.next(false) : p.prev()),
+                )}
               >
                 <Artwork src={track().thumb} alt="" class="pc-dock-cover" />
               </button>
@@ -105,11 +117,9 @@ export function PlayerBar() {
               <VolumeX size={22} />
             </Show>
           </button>
-          <Show when={volumeOpen()}>
-            <div use:opticalGlass="reading" class="pc-volume-pop pc-reading-glass">
-              <VolumeControl />
-            </div>
-          </Show>
+          <GlassPopup open={volumeOpen()} class="pc-volume-pop" label="Volume controls">
+            <VolumeControl />
+          </GlassPopup>
         </div>
       </div>
     </footer>

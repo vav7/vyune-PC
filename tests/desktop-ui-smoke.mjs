@@ -299,6 +299,15 @@ await page.addInitScript(
               ],
               partial: false,
             };
+          case 'get_artist_shelf':
+            if (args.id !== 'live-more' || args.params !== 'live-only')
+              throw Error('Wrong shelf target');
+            return [0, 1, 2, 3].map((i) => ({
+              ...albums[i % albums.length],
+              kind: 'video',
+              id: 'performance-' + i,
+              title: 'Live session ' + i,
+            }));
           case 'get_artist':
             return {
               id: args.id,
@@ -315,6 +324,26 @@ await page.addInitScript(
                   id: 'more-' + i,
                   title: 'More release ' + i,
                 })),
+              ],
+              shelves: [
+                {
+                  title: 'Music Videos',
+                  items: albums
+                    .slice(0, 3)
+                    .map((album, i) => ({ ...album, kind: 'video', id: 'clip-' + i })),
+                },
+                {
+                  title: 'Live Performances',
+                  browseId: 'live-more',
+                  params: 'live-only',
+                  items: [
+                    { ...albums[0], kind: 'video', id: 'performance-0', title: 'Live session 0' },
+                  ],
+                },
+                {
+                  title: 'Featured on',
+                  items: cards.slice(0, 2).map((card) => ({ ...card, kind: 'playlist' })),
+                },
               ],
               relatedArtists: [
                 { ...albums[0], kind: 'artist', id: 'UC-related', title: 'Related Demo' },
@@ -498,6 +527,14 @@ try {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.locator('.pc-settings-dialog[open]').waitFor();
     await snap('settings');
+    await page.getByRole('button', { name: 'Sleep timer, Off' }).click();
+    const timer = page.getByRole('group', { name: 'Sleep timer' });
+    await timer.getByRole('button', { name: '15 minutes' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Sleep timer, 30 minutes' }).click();
+    await snap('timer-menu');
+    await timer.getByRole('button', { name: 'Off' }).click();
     const sw = page.getByRole('switch', { name: 'AutoPlay' });
     const before = await sw.getAttribute('aria-checked');
     const thumb = sw.locator('.glass-switch-thumb');
@@ -520,6 +557,16 @@ try {
     assert.notEqual(await sw.getAttribute('aria-checked'), before);
     await page.keyboard.press('Space');
     assert.equal(await sw.getAttribute('aria-checked'), before);
+    const frost = page.getByRole('switch', { name: 'Frosted glass' });
+    await frost.click();
+    assert.equal(await page.locator('filter[id^="vy-optic-"]').count(), 0);
+    await frost.click();
+    await page.waitForFunction(() =>
+      document
+        .querySelector('footer.pc-dock')
+        .style.getPropertyValue('--optical-filter')
+        .includes('vy-optic'),
+    );
     const toggle = page.getByRole('switch', { name: 'Reduce transparency' });
     await toggle.click();
     await page.waitForFunction(() => document.documentElement.hasAttribute('data-opaque'));
@@ -616,6 +663,35 @@ try {
     await snap('player-actions');
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
+  });
+  await check('Shared artwork expansion and return', async () => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.locator('.pc-dock-credit > button').click();
+    await page.locator('.pc-stage').waitFor();
+    await page.waitForFunction(() =>
+      document.getAnimations().some((a) => a.effect?.pseudoElement?.includes('player-cover')),
+    );
+    await page.waitForFunction(() => !document.documentElement.dataset.playerMotion);
+    await page.keyboard.press('Escape');
+    await page.locator('.pc-dock-cover').waitFor();
+    await page.waitForFunction(() => !document.documentElement.dataset.playerMotion);
+    const cover = await page.locator('.pc-dock-cover').boundingBox();
+    const cx = cover.x + cover.width / 2,
+      cy = cover.y + cover.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx, cy - 95, { steps: 8 });
+    await page.mouse.up();
+    await page.locator('.pc-stage').waitFor();
+    await page.waitForFunction(() => !document.documentElement.dataset.playerMotion);
+    const handle = await page.locator('.pc-grabber').boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 120, { steps: 8 });
+    await page.mouse.up();
+    await page.locator('.pc-dock-cover').waitFor();
+    await page.waitForFunction(() => !document.documentElement.dataset.playerMotion);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
   });
   await check('Fullscreen square and separate lyrics', async () => {
     await page.getByRole('button', { name: 'Open full screen player for Aqua Film' }).click();
@@ -953,7 +1029,19 @@ try {
     assert.ok(await page.getByRole('heading', { name: 'Singles & EPs', exact: true }).isVisible());
     const topSongs = page.locator('.pc-artist-top .pc-track-row');
     assert.equal(await topSongs.count(), 6);
-    await page.getByRole('button', { name: 'See all', exact: true }).click();
+    const firstSong = topSongs.first().locator('button').first();
+    await firstSong.focus();
+    await page.keyboard.press('Shift+F10');
+    const actions = page.getByRole('group', { name: 'Song actions' });
+    await actions.getByRole('button', { name: 'Play next' }).waitFor();
+    await snap('song-actions');
+    await page.keyboard.press('Escape');
+    await actions.waitFor({ state: 'hidden' });
+    assert.ok(await firstSong.evaluate((el) => document.activeElement === el));
+    await page
+      .locator('.pc-artist-overview')
+      .getByRole('button', { name: 'See all', exact: true })
+      .click();
     assert.equal(await topSongs.count(), tracks.length);
     await page.getByRole('button', { name: 'Show fewer', exact: true }).click();
     assert.equal(await topSongs.count(), 6);
@@ -1059,6 +1147,20 @@ try {
       () => getComputedStyle(document.querySelector('.pc-artist-mesh')).animationName === 'none',
     );
 
+    const live = page.locator('section[aria-label="Live Performances"]');
+    await live.getByRole('button', { name: 'See all' }).click();
+    await live.getByRole('link', { name: /Live session 3/ }).waitFor();
+    assert.equal(await live.locator('a').count(), 4);
+    assert.equal(
+      await live.locator('a').first().getAttribute('href'),
+      'https://www.youtube.com/watch?v=performance-0',
+    );
+    assert.match(
+      await page.locator('section[aria-label="Featured on"] a').first().getAttribute('href'),
+      /^\/playlist\//,
+    );
+    await snap('artist-performances');
+    await live.getByRole('button', { name: 'Show fewer' }).click();
     await page.getByRole('button', { name: 'About artist' }).click();
     await page.locator('#pc-artist-about:focus').waitFor();
     assert.equal(

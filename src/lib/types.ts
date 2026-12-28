@@ -65,6 +65,13 @@ export interface PlaylistDetail {
   tracks: Track[];
 }
 
+export interface ArtistShelf {
+  title: string;
+  items: MediaCard[];
+  browseId?: string | null;
+  params?: string | null;
+}
+
 export interface ArtistDetail {
   id: string;
   source: string;
@@ -78,6 +85,7 @@ export interface ArtistDetail {
   albums: MediaCard[];
   singles?: MediaCard[];
   relatedArtists?: MediaCard[];
+  shelves?: ArtistShelf[];
 }
 
 export interface LyricLine {

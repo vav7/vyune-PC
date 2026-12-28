@@ -1,4 +1,5 @@
-import { onCleanup, onMount, type Accessor } from 'solid-js';
+import { appearance } from '@/store/appearance';
+import { onCleanup, createEffect, type Accessor } from 'solid-js';
 import { opticalPixel, profiles, type GlassKind } from './opticalProfile';
 
 declare module 'solid-js' {
@@ -78,13 +79,15 @@ function texture(w: number, h: number, kind: GlassKind, corner: number) {
 
 /** Solid directive: apply to the material itself, never to the foreground text. */
 export function opticalGlass(el: HTMLElement, value: Accessor<GlassKind>) {
-  onMount(() => {
+  createEffect(() => {
     const kind = value(),
       p = profiles[kind];
     el.dataset.optical = kind;
     el.style.setProperty('--optical-filter', 'brightness(1)');
     el.style.setProperty('--optical-shine', 'none');
     if (
+      appearance.opaque() ||
+      appearance.frosted() ||
       !CSS.supports('backdrop-filter', 'url(#test)') ||
       !('SVGFEDisplacementMapElement' in window)
     ) {
@@ -129,7 +132,7 @@ export function opticalGlass(el: HTMLElement, value: Accessor<GlassKind>) {
     const refresh = () => {
       const w = el.offsetWidth,
         h = el.offsetHeight;
-      if (!w || !h || document.documentElement.hasAttribute('data-opaque')) return;
+      if (!w || !h) return;
       const corner = Math.min(
         w / 2,
         h / 2,
@@ -152,13 +155,9 @@ export function opticalGlass(el: HTMLElement, value: Accessor<GlassKind>) {
     const ro = new ResizeObserver(queue);
     ro.observe(el);
     refresh();
-    // Restore after transparency is re-enabled, even if geometry has not resized.
-    const mo = new MutationObserver(queue);
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-opaque'] });
     onCleanup(() => {
       clearTimeout(timer);
       ro.disconnect();
-      mo.disconnect();
       filter.remove();
       users--;
       if (!users) {

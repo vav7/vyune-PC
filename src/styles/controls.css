@@ -11,7 +11,8 @@
     inset 0 -1px 0 rgba(255, 255, 255, 0.07);
 }
 .pc-control-glass {
-  background: linear-gradient(145deg, #ffffff1c, transparent 47%, #ffffff09), rgba(15, 16, 18, 0.13);
+  background:
+    linear-gradient(145deg, #ffffff1c, transparent 47%, #ffffff09), rgba(15, 16, 18, 0.13);
   backdrop-filter: blur(12px) saturate(148%);
   border: 1px solid #ffffff36;
   box-shadow:
@@ -112,8 +113,8 @@
   z-index: 80;
   bottom: calc(100% + 10px);
   right: 0;
-  width: 252px;
-  border-radius: 22px;
+  width: 264px;
+  border-radius: 28px;
   padding: 8px;
   max-height: min(460px, 70vh);
   overflow: auto;
@@ -125,10 +126,10 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 8px 12px;
   width: 100%;
-  border-radius: 10px;
+  border-radius: 14px;
   color: inherit;
   text-align: left;
 }

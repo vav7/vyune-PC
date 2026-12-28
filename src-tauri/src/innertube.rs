@@ -811,10 +811,12 @@ async fn search_playlist_cards(
         .collect()
 }
 
+pub mod artist;
+
 /// Full YouTube Music Artist page (`UC...` browseId).
 pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<ArtistDetail> {
     let body = json!({
-        "context": ytm_context(),
+        "context": artist::context(client).await,
         "browseId": browse_id
     });
     let val = post_ytm(client, "browse", body, 9).await?;
@@ -872,6 +874,7 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
     let mut albums = Vec::new();
     let mut singles = Vec::new();
     let mut related_artists = Vec::new();
+    let mut shelves = Vec::new();
 
     if let Some(sections) = val["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]
         ["tabRenderer"]["content"]["sectionListRenderer"]["contents"]
@@ -913,10 +916,11 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
                 }
                 // Check if "Show all" top songs playlist exists for >5 tracks
                 if top_tracks.len() <= 5 {
-                    if let Some(all_id) =
-                        ms["bottomEndpoint"]["browseEndpoint"]["browseId"].as_str()
-                    {
-                        let params = ms["bottomEndpoint"]["browseEndpoint"]["params"].as_str();
+                    let endpoint = ms
+                        .pointer("/bottomEndpoint/browseEndpoint")
+                        .or_else(|| ms.pointer("/title/runs/0/navigationEndpoint/browseEndpoint"));
+                    if let Some(all_id) = endpoint.and_then(|e| e["browseId"].as_str()) {
+                        let params = endpoint.and_then(|e| e["params"].as_str());
                         if let Some(more) =
                             fetch_playlist_tracks_internal(client, all_id, params, 15).await
                         {
@@ -936,29 +940,19 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
                     }
                 }
             }
-            if let Some(mcs) = sec.get("musicCarouselShelfRenderer") {
-                let heading =
-                    runs_text(&mcs["header"]["musicCarouselShelfBasicHeaderRenderer"]["title"])
-                        .to_lowercase();
-                if let Some(items) = mcs["contents"].as_array() {
-                    for it in items {
-                        let two_row = &it["musicTwoRowItemRenderer"];
-                        if heading.contains("album") {
-                            if let Some(c) = parse_card_from_two_row(two_row, "album") {
-                                albums.push(c);
-                            }
-                        } else if heading.contains("single") || heading.contains("ep") {
-                            if let Some(c) = parse_card_from_two_row(two_row, "album") {
-                                singles.push(c);
-                            }
-                        } else if heading.contains("fans might also like")
-                            || heading.contains("related")
-                        {
-                            if let Some(c) = parse_card_from_two_row(two_row, "artist") {
-                                related_artists.push(c);
-                            }
-                        }
+            if let Some(shelf) = sec
+                .get("musicCarouselShelfRenderer")
+                .and_then(artist::parse_shelf)
+            {
+                match shelf.title.to_lowercase().as_str() {
+                    "albums" | "studio albums" => albums.extend(shelf.items),
+                    "singles" | "singles & eps" | "singles and eps" | "eps" => {
+                        singles.extend(shelf.items)
                     }
+                    "fans might also like" | "related artists" | "similar artists" => {
+                        related_artists.extend(shelf.items)
+                    }
+                    _ => shelves.push(shelf),
                 }
             }
         }
@@ -977,6 +971,7 @@ pub async fn get_artist_detail(client: &Client, browse_id: &str) -> Option<Artis
         albums,
         singles,
         related_artists,
+        shelves,
     })
 }
 

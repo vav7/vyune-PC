@@ -160,15 +160,6 @@
   font-size: 14px;
   gap: 12px;
 }
-.glass-setting-row select {
-  max-width: 130px;
-  background: #ffffff13;
-  border: 1px solid #ffffff26;
-  border-radius: 6px;
-  font-size: 13px;
-  padding: 5px 9px;
-  color: inherit;
-}
 .pc-settings-dialog footer {
   display: flex;
   justify-content: flex-end;

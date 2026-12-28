@@ -1,9 +1,10 @@
 /* Shared optical material. The backdrop is the source of colour, never a fixed hue.
    Very large reading surfaces stay frosted; lenses only where the controls float. */
 :root {
-  --opt-dock-tint: rgb(14 16 20 / 0.36);
-  --opt-control-tint: rgb(26 30 36 / 0.12);
-  --opt-reading-tint: rgb(19 24 30 / 0.61);
+  --opt-dock-tint: rgb(16 16 20 / 0.57);
+  --opt-control-tint: rgb(18 18 18 / 0.32);
+  --opt-control-filter: saturate(150%) blur(8px);
+  --opt-reading-tint: rgb(19 21 27 / 0.7);
   --opt-rim: rgb(255 255 255 / 0.17);
   --opt-glint: rgb(255 255 255 / 0.29);
   --opt-depth: rgb(0 0 0 / 0.12);
@@ -12,8 +13,11 @@
   --opt-hover: rgb(255 255 255 / 0.12);
   --opt-motion: cubic-bezier(0.18, 0.85, 0.24, 1);
 }
+html[data-frosted] {
+  --opt-control-filter: saturate(135%) blur(16px);
+}
 html[data-vy-theme='light'] {
-  --opt-dock-tint: rgb(249 249 250 / 0.54);
+  --opt-dock-tint: rgb(249 249 250 / 0.69);
   --opt-control-tint: rgb(255 255 255 / 0.23);
   --opt-reading-tint: rgb(249 249 250 / 0.77);
   --opt-rim: rgb(45 46 52 / 0.18);
@@ -29,7 +33,7 @@ html:not([data-opaque]) :is(.pc-control-glass, .pc-search-form)[data-optical] {
     var(--optical-shine, linear-gradient(160deg, #fff1, transparent 53%, #0000000c)),
     var(--opt-control-tint);
   background-size: 100% 100%;
-  backdrop-filter: blur(9px) saturate(124%) var(--optical-filter, brightness(1));
+  backdrop-filter: var(--opt-control-filter) var(--optical-filter, brightness(1));
   border: 1px solid var(--opt-rim);
   box-shadow:
     inset 0 1px 1px var(--opt-glint),
@@ -41,7 +45,7 @@ html:not([data-opaque]) .pc-reading-glass[data-optical] {
     var(--optical-shine, linear-gradient(152deg, #ffffff0b, transparent 55%)),
     var(--opt-reading-tint);
   background-size: 100% 100%;
-  backdrop-filter: blur(27px) saturate(123%) var(--optical-filter, brightness(1));
+  backdrop-filter: blur(16px) saturate(125%) var(--optical-filter, brightness(1));
   border: 1px solid var(--opt-rim);
   box-shadow:
     0 14px 34px #0003,
@@ -59,7 +63,7 @@ html:not([data-opaque]) .pc-reading-glass[data-optical] {
   color: var(--opt-reading-muted);
 }
 .pc-search-suggestions {
-  border-radius: 18px;
+  border-radius: 24px;
   width: min(392px, 100%);
   padding: 7px;
 }
@@ -85,65 +89,6 @@ html:not([data-opaque]) .pc-reading-glass[data-optical] {
 .pc-suggestion-row small {
   font-size: 12px;
 }
-.pc-dock {
-  --dock-size: clamp(60px, 4.7vw, 70px);
-  width: min(832px, calc(100% - var(--dock-left) - var(--dock-right) - 36px));
-}
-.pc-dock .pc-transport-compact {
-  gap: 2px;
-}
-.pc-dock .pc-transport-compact button {
-  width: clamp(28px, 2.8vw, 40px);
-}
-.pc-dock .pc-transport-compact button > svg {
-  width: clamp(23px, 1.8vw, 31px);
-}
-.pc-dock .pc-transport-compact button[aria-pressed] > svg {
-  width: clamp(18px, 1.5vw, 23px);
-}
-.pc-dock .pc-icon {
-  width: clamp(30px, 2.6vw, 39px);
-}
-.pc-dock-credit {
-  gap: 11px;
-}
-.pc-dock-credit strong {
-  font-size: 14px;
-  font-weight: 660;
-}
-.pc-dock-credit small {
-  font-size: 12px;
-}
-.pc-dock .pc-dock-options button.pc-control-glass {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  backdrop-filter: none;
-}
-.pc-dock .pc-transport button:enabled:hover,
-.pc-dock .pc-icon:enabled:hover {
-  background: var(--opt-hover);
-}
-.pc-dock .pc-seek .pc-range-lens {
-  display: none;
-}
-.pc-dock .pc-seek input::-webkit-slider-thumb {
-  opacity: 0;
-}
-.pc-dock-media .pc-seek {
-  bottom: -3px;
-}
-.pc-dock .pc-seek .pc-range-field {
-  line-height: 0;
-}
-.pc-dock .pc-seek input {
-  --bar-height: 2px;
-  --rail: transparent;
-}
-.pc-dock .pc-seek input:is(:hover, :focus-visible, :active) {
-  --rail: color-mix(in srgb, var(--vy-ink) 16%, transparent);
-}
-
 /* Floating groups share a lens instead of looking like a stack of nested glass buttons. */
 .pc-stage-corner-capsule {
   --control-size: clamp(38px, 2.65vw, 48px);
@@ -166,7 +111,7 @@ html:not([data-opaque]) .pc-stage .pc-stage-corner-capsule[data-optical] {
   z-index: -1;
   background: var(--optical-shine, none), var(--opt-control-tint);
   background-size: 100% 100%;
-  backdrop-filter: blur(9px) saturate(125%) var(--optical-filter, brightness(1));
+  backdrop-filter: var(--opt-control-filter) var(--optical-filter, brightness(1));
   box-shadow:
     inset 0 1px 1px var(--opt-glint),
     inset 0 0 0 1px var(--opt-rim),
@@ -411,8 +356,8 @@ html[data-vy-theme='light'] .glass-switch[aria-checked='true'] {
   border-top: 1px solid var(--vy-line);
 }
 .pc-settings-dialog .pc-pref-group {
-  border-radius: 14px;
-  overflow: hidden;
+  border-radius: 16px;
+  overflow: visible;
 }
 .pc-settings-dialog .pc-done {
   border-radius: 99px;
@@ -638,10 +583,8 @@ html[data-vy-theme='light']:not([data-opaque]) .pc-stage .pc-range-lens {
 .pc-stage .pc-track-menu {
   width: min(272px, calc(100vw - 40px));
   padding: 8px;
-  border-radius: 22px;
 }
 .pc-stage .pc-track-menu button {
-  min-height: 42px;
   font-size: 14px;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -650,4 +593,133 @@ html[data-vy-theme='light']:not([data-opaque]) .pc-stage .pc-range-lens {
   .glass-switch-thumb {
     transition: none;
   }
+}
+
+.pc-settings-dialog .pc-pref-group .glass-setting-row:first-child {
+  border-radius: 16px 16px 0 0;
+}
+.pc-settings-dialog .pc-pref-group .glass-setting-row:last-child {
+  border-radius: 0 0 16px 16px;
+}
+.pc-settings-dialog .pc-pref-group .glass-setting-row:only-child {
+  border-radius: 16px;
+}
+.pc-timer-trigger,
+.pc-timer-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: 14px;
+  padding: 7px 12px;
+  color: inherit;
+}
+.pc-timer-trigger {
+  background: var(--opt-hover);
+  font-size: 13px;
+}
+.pc-timer-menu {
+  position: absolute;
+  z-index: 10;
+  top: 50%;
+  translate: 0 -50%;
+  right: 0;
+  width: 192px;
+  padding: 8px;
+  border-radius: 26px;
+}
+.pc-timer-menu button {
+  width: 100%;
+  min-height: 40px;
+}
+.pc-timer-menu button:is(:hover, :focus-visible) {
+  background: var(--opt-hover);
+}
+.pc-popup {
+  transform-origin: bottom right;
+}
+.pc-timer-menu {
+  transform-origin: right center;
+}
+.pc-stage-lyric-tools .pc-popup {
+  transform-origin: bottom left;
+}
+.pc-search-suggestions {
+  transform-origin: top center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still])
+    :is(
+      .pc-popup[data-open='true'],
+      .pc-search-suggestions,
+      .pc-settings-dialog[open],
+      .vy-palette[open]
+    ) {
+    animation: pc-menu-enter 340ms
+      linear(0, 0.18 10%, 0.5 20%, 0.72 30%, 0.855 40%, 0.94 55%, 0.984 75%, 1) both;
+  }
+  html:not([data-still]) .pc-popup[data-open='false'] {
+    animation: pc-menu-exit 170ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  }
+  html:not([data-still]) :is(.pc-popup, .pc-search-suggestions) :is(button, .pc-suggestion-row) {
+    transition:
+      background-color 140ms,
+      scale 180ms var(--opt-motion);
+  }
+  html:not([data-still]) .pc-popup button:enabled:active {
+    scale: 0.97;
+  }
+}
+@keyframes pc-menu-enter {
+  from {
+    opacity: 0;
+    scale: 0.88;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes pc-menu-exit {
+  from {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+.pc-context-anchor {
+  position: fixed;
+  z-index: 180;
+}
+.pc-context-anchor .pc-track-menu {
+  position: relative;
+  inset: auto;
+  max-height: calc(100vh - 24px);
+}
+.pc-menu-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 9px 13px;
+  color: var(--opt-reading-muted);
+  font-size: 13px;
+}
+.pc-popup {
+  overscroll-behavior: contain;
+  font-size: 14px;
+  font-weight: 520;
+}
+.pc-popup .pc-lyric-source-action {
+  border-radius: 14px;
+}
+.pc-popup.pc-timer-menu {
+  --opt-reading-tint: rgb(29 30 36 / 0.94);
+}
+html[data-vy-theme='light'] .pc-popup.pc-timer-menu {
+  --opt-reading-tint: rgb(248 248 251 / 0.95);
 }

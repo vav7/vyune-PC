@@ -3,7 +3,7 @@ import { appearance } from '@/store/appearance';
 
 // Keep the outgoing view only while its visible exit transition completes.
 export const PANEL_MOTION_MS = 340;
-export function exitPresence(open: Accessor<boolean>) {
+export function exitPresence(open: Accessor<boolean>, duration = PANEL_MOTION_MS) {
   const [present, setPresent] = createSignal(open());
   createEffect(() => {
     if (open()) {
@@ -15,7 +15,7 @@ export function exitPresence(open: Accessor<boolean>) {
       return;
     }
     if (!present()) return;
-    const timer = window.setTimeout(() => setPresent(false), PANEL_MOTION_MS);
+    const timer = window.setTimeout(() => setPresent(false), duration);
     onCleanup(() => window.clearTimeout(timer));
   });
   return present;

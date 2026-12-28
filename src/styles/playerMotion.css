@@ -1,0 +1,95 @@
+.pc-dock-credit > button,
+.pc-grabber {
+  touch-action: none;
+  cursor: grab;
+}
+.pc-dock-credit > button:active,
+.pc-grabber:active {
+  cursor: grabbing;
+}
+.pc-dock-cover img {
+  -webkit-user-drag: none;
+}
+
+html[data-player-motion] {
+  --sheet-time: 560ms;
+  --sheet-curve: linear(
+    0,
+    0.048 5%,
+    0.184 10%,
+    0.466 20%,
+    0.685 30%,
+    0.827 40%,
+    0.909 50%,
+    0.954 60%,
+    0.978 70%,
+    0.991 80%,
+    1
+  );
+}
+html[data-player-motion='collapse'] {
+  --sheet-time: 450ms;
+}
+html[data-player-motion] :is(.pc-dock-cover, .pc-cover-button) {
+  view-transition-name: player-cover;
+}
+html[data-player-motion]::view-transition-group(player-cover) {
+  z-index: 2;
+  animation-duration: var(--sheet-time);
+  animation-timing-function: var(--sheet-curve);
+}
+html[data-player-motion]::view-transition-image-pair(player-cover) {
+  overflow: clip;
+  isolation: isolate;
+  border-radius: 2.6%;
+}
+html[data-player-motion]::view-transition-old(player-cover),
+html[data-player-motion]::view-transition-new(player-cover) {
+  height: 100%;
+  object-fit: cover;
+  mix-blend-mode: normal;
+  animation: none;
+}
+html[data-player-motion='expand']::view-transition-new(player-cover) {
+  animation: reveal-art 180ms ease-out both;
+}
+html[data-player-motion='collapse']::view-transition-new(player-cover) {
+  animation: reveal-art 135ms 255ms ease-out both;
+}
+html[data-player-motion]::view-transition-old(root),
+html[data-player-motion]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html[data-player-motion='expand']::view-transition-new(root),
+html[data-player-motion='collapse']::view-transition-old(root) {
+  z-index: 1;
+  animation: unfold-player var(--sheet-time) var(--sheet-curve) both;
+}
+html[data-player-motion='collapse']::view-transition-old(root) {
+  animation-name: fold-player;
+}
+@keyframes unfold-player {
+  from {
+    clip-path: inset(var(--dock-inset) round 32px);
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 0);
+  }
+}
+@keyframes fold-player {
+  from {
+    clip-path: inset(0 0 0 0 round 0);
+  }
+  to {
+    clip-path: inset(var(--dock-inset) round 32px);
+  }
+}
+@keyframes reveal-art {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

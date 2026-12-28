@@ -431,3 +431,41 @@ html[data-still] .pc-release-actions button {
 html[data-still] :is(.pc-artist-hero-content, .pc-artist-wordmark) {
   animation: none;
 }
+
+.pc-artist-section .pc-performance[data-kind='video'] {
+  flex-basis: clamp(220px, 29%, 336px);
+  gap: 4px;
+}
+.pc-release-grid:has(.pc-performance) {
+  grid-template-columns: repeat(auto-fill, minmax(min(228px, 100%), 1fr));
+}
+.pc-performance-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 5px;
+}
+.pc-performance-frame > span {
+  position: absolute;
+  inset: auto auto 10px 10px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: white;
+  background: #0b0b107a;
+  border: 1px solid #fff3;
+  border-radius: 50%;
+}
+.pc-performance small {
+  color: var(--vy-soft);
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-still]) .pc-performance img {
+    transition: scale 350ms var(--pc-spring);
+  }
+  html:not([data-still]) .pc-performance:is(:hover, :focus-visible) img {
+    scale: 1.04;
+  }
+}

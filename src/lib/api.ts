@@ -21,8 +21,11 @@ export const api = {
   getRadio: (videoId: string) => invoke<Track[]>('get_radio', { videoId }),
   getAlbum: (id: string, title?: string, subtitle?: string) =>
     invoke<AlbumDetail>('get_album', { id, title, subtitle }),
-  getPlaylist: (id: string, source?: string) => invoke<PlaylistDetail>('get_playlist', { id, source }),
+  getPlaylist: (id: string, source?: string) =>
+    invoke<PlaylistDetail>('get_playlist', { id, source }),
   getArtist: (id: string, name?: string) => invoke<ArtistDetail>('get_artist', { id, name }),
+  getArtistShelf: (id: string, params?: string | null) =>
+    invoke<MediaCard[]>('get_artist_shelf', { id, params: params ?? null }),
   getArtistSocials: (id: string) => invoke<string[]>('get_artist_socials', { id }),
   getArtistMotion: (name: string, song?: string) =>
     invoke<{ motion?: string | null; preview?: string | null; logo?: string | null } | null>(
@@ -30,9 +33,12 @@ export const api = {
       { name, song },
     ),
   getArtistDiscography: (id: string) =>
-    invoke<{ albums: MediaCard[]; singles: MediaCard[]; partial: boolean }>('get_artist_discography', {
-      id,
-    }),
+    invoke<{ albums: MediaCard[]; singles: MediaCard[]; partial: boolean }>(
+      'get_artist_discography',
+      {
+        id,
+      },
+    ),
   getGenres: () => invoke<GenreCategory[]>('get_genres'),
   hasLocalLyrics: () => invoke<boolean>('has_local_lyrics'),
   getLyrics: (title: string, artist: string, duration: number, provider?: string) =>

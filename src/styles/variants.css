@@ -336,11 +336,7 @@ html[data-vy-theme='light']
   background: #00000014;
   box-shadow: none;
 }
-html[data-vy-theme='light'] .pc-settings-dialog select {
-  background: #00000008;
-  border-color: #0002;
-  color: var(--vy-ink);
-}
+
 html[data-vy-theme='light'] .glass-switch:not([aria-checked='true']) {
   background: #0005;
 }

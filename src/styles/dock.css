@@ -1,8 +1,8 @@
 .pc-dock {
   --dock-left: var(--sidebar-w);
   --dock-right: 0px;
-  --dock-size: clamp(58px, 4.7vw, 70px);
-  --dock-cover: calc(var(--dock-size) * 0.62);
+  --dock-size: clamp(58px, 4.35vw, 64px);
+  --dock-cover: calc(var(--dock-size) - 22px);
   --dock-muted: color-mix(in srgb, var(--vy-ink) 71%, transparent);
   position: fixed;
   bottom: clamp(12px, 1.45vh, 18px);
@@ -12,8 +12,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: clamp(11px, 1.05vw, 18px);
-  width: min(clamp(668px, 53vw, 836px), calc(100% - var(--dock-left) - var(--dock-right) - 32px));
+  gap: clamp(10px, 1vw, 16px);
+  width: min(clamp(624px, 50vw, 768px), calc(100% - var(--dock-left) - var(--dock-right) - 32px));
   height: var(--dock-size);
   border-radius: 999px;
   padding-inline: clamp(13px, 1.12vw, 19px);
@@ -47,7 +47,7 @@
 }
 .pc-dock-glass::before {
   background: var(--opt-dock-tint);
-  backdrop-filter: blur(15px) saturate(125%) var(--optical-filter, brightness(1));
+  backdrop-filter: blur(20px) saturate(128%) var(--optical-filter, brightness(1));
   box-shadow:
     0 12px 28px -12px #0006,
     0 3px 9px #0002;
@@ -74,24 +74,24 @@
   scale: 0.87;
 }
 .pc-dock .pc-transport-compact {
-  gap: 1px;
+  gap: 2px;
 }
 .pc-dock .pc-transport-compact button {
-  width: calc(var(--dock-size) * 0.58);
-  height: calc(var(--dock-size) * 0.58);
+  width: clamp(30px, 2.55vw, 37px);
+  height: clamp(30px, 2.55vw, 37px);
 }
 .pc-dock .pc-transport-compact button:is(:first-child, :last-child) {
-  width: calc(var(--dock-size) * 0.69);
+  width: clamp(30px, 2.4vw, 34px);
 }
 .pc-dock .pc-transport-compact button[aria-pressed='false'] {
   color: var(--dock-muted);
 }
 .pc-dock .pc-transport-compact button > svg {
-  width: calc(var(--dock-size) * 0.47);
+  width: clamp(22px, 1.9vw, 27px);
   height: auto;
 }
 .pc-dock .pc-transport-compact button[aria-pressed] > svg {
-  width: calc(var(--dock-size) * 0.385);
+  width: clamp(18px, 1.45vw, 21px);
 }
 .pc-dock-media {
   min-width: 0;
@@ -109,7 +109,7 @@
 }
 .pc-dock-credit > button {
   flex: none;
-  border-radius: 6px;
+  border-radius: 9px;
   transition: transform 180ms var(--pc-spring);
 }
 .pc-dock-credit > button:hover {
@@ -126,12 +126,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: clamp(13px, 1.04vw, 16px);
+  font-size: 14px;
   letter-spacing: -0.022em;
   line-height: 1.23;
 }
 .pc-dock-credit small {
-  font-size: clamp(12px, 0.9vw, 14px);
+  font-size: 12px;
   color: var(--dock-muted);
   font-weight: 530;
 }
@@ -140,41 +140,38 @@
   text-underline-offset: 2px;
 }
 .pc-dock-cover {
-  border-radius: 6px;
+  border-radius: 9px;
   width: var(--dock-cover);
   aspect-ratio: 1;
 }
 .pc-dock-options {
-  opacity: 1;
-  transition: opacity 160ms;
+  color: var(--dock-muted);
 }
-.pc-dock-credit:hover .pc-dock-options,
-.pc-dock-options:focus-within {
-  opacity: 1;
+.pc-dock .pc-seek .pc-range-lens {
+  display: none;
 }
-.pc-dock .pc-dock-options .pc-control-glass {
-  background: transparent;
-  box-shadow: none;
-  border: 0;
-  color: inherit;
-  backdrop-filter: none;
+.pc-dock .pc-seek .pc-range-field {
+  height: 20px;
+}
+.pc-dock .pc-seek input::-webkit-slider-thumb {
+  opacity: 0;
 }
 .pc-dock-media .pc-seek {
   position: absolute;
-  bottom: -2px;
+  bottom: -4px;
   inset-inline: 0;
 }
 .pc-dock-media .pc-seek > .pc-seek-times {
   display: none;
 }
 .pc-dock-media .pc-seek input {
-  --bar-height: 3px;
+  --bar-height: 2.5px;
   --fill: var(--dock-muted);
   --rail: color-mix(in srgb, var(--vy-ink) 13%, transparent);
   height: 18px;
 }
 .pc-dock-media .pc-seek input:is(:hover, :active, :focus-visible) {
-  --bar-height: 5px;
+  --bar-height: 4px;
   --fill: var(--vy-ink);
 }
 .pc-dock-tools {
@@ -182,15 +179,31 @@
   align-items: center;
 }
 .pc-dock .pc-icon {
-  width: calc(var(--dock-size) * 0.59);
-  height: calc(var(--dock-size) * 0.59);
+  width: clamp(30px, 2.5vw, 36px);
+  height: clamp(30px, 2.5vw, 36px);
 }
 .pc-dock .pc-icon > svg {
-  width: calc(var(--dock-size) * 0.385);
+  width: clamp(18px, 1.45vw, 21px);
   height: auto;
 }
 .pc-dock :is(.pc-transport button, .pc-icon):enabled:hover {
   background-color: color-mix(in srgb, var(--vy-ink) 9%, transparent);
+}
+.pc-dock[data-empty='true'] {
+  width: min(412px, calc(100% - var(--dock-left) - var(--dock-right) - 32px));
+  grid-template-columns: 1fr auto 1fr;
+  height: 54px;
+}
+.pc-dock[data-empty='true'] .pc-dock-idle {
+  grid-area: 1 / 1;
+  justify-self: start;
+  margin-left: 6px;
+}
+.pc-dock[data-empty='true'] .pc-dock-tools {
+  justify-self: end;
+}
+.pc-dock[data-empty='true'] .pc-transport {
+  grid-area: 1/2;
 }
 .pc-dock-idle {
   display: grid;
@@ -198,8 +211,8 @@
   color: var(--dock-muted);
 }
 .pc-dock-idle svg {
-  width: 27px;
-  height: 27px;
+  width: 22px;
+  height: 22px;
 }
 html[data-still] .pc-dock,
 html[data-still] .pc-dock * {

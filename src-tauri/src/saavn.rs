@@ -443,6 +443,30 @@ pub async fn get_artist_detail(client: &Client, id: &str) -> Option<ArtistDetail
         top_tracks,
         albums,
         singles: vec![],
-        related_artists: vec![],
+        related_artists: json["similarArtists"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| map_card(v, "artist"))
+            .collect(),
+        shelves: [
+            ("featuredPlaylists", "Featured Playlists"),
+            ("dedicated_artist_playlist", "Artist Playlists"),
+        ]
+        .into_iter()
+        .filter_map(|(key, title)| {
+            let items: Vec<_> = json[key]
+                .as_array()?
+                .iter()
+                .filter_map(|v| map_card(v, "playlist"))
+                .collect();
+            (!items.is_empty()).then(|| crate::models::ArtistShelf {
+                title: title.into(),
+                items,
+                browse_id: None,
+                params: None,
+            })
+        })
+        .collect(),
     })
 }

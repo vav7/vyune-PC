@@ -1,3 +1,4 @@
+import { GlassPopup } from '@/components/GlassPopup';
 import { opticalGlass } from '@/lib/opticalGlass';
 import { createEffect, createSignal, For, Show, onCleanup } from 'solid-js';
 import { Check, ChevronDown } from '@/components/symbols/SfIcons';
@@ -95,72 +96,70 @@ export function LyricsSourceMenu(props: { compact?: boolean }) {
           </svg>
         </Show>
       </button>
-      <Show when={sources()}>
-        <div use:opticalGlass="reading" class="pc-source-menu pc-reading-glass">
-          <strong>Lyrics source</strong>
-          <Show when={p.lyricsCached() || p.lyricsUsingLocalFallback()}>
-            <small>{p.lyricsCached() ? 'Saved on this device' : 'Using the local engine'}</small>
-          </Show>
-          <div class="pc-source-list" role="group" aria-label="Available providers">
-            <button
-              class="pc-lyric-source-action"
-              aria-pressed={!p.lyricsSource() && !p.localActive()}
-              onClick={() => {
-                fileRevision++;
-                p.chooseLyricsSource('');
-                setSources(false);
-              }}
-            >
-              <span>Automatic</span>
-              <Show when={!p.lyricsSource() && !p.localActive()}>
-                <Check size={16} />
-              </Show>
-            </button>
-            <For each={p.lyricProviders()}>
-              {(provider) => (
-                <button
-                  class="pc-lyric-source-action"
-                  disabled={!provider.configured}
-                  aria-pressed={p.lyricsSource() === provider.id && !p.localActive()}
-                  title={
-                    !provider.configured
-                      ? provider.id === 'musixmatch'
-                        ? 'Requires a configured provider key'
-                        : 'Connect your lyrics service in Settings'
-                      : undefined
-                  }
-                  onClick={() => {
-                    fileRevision++;
-                    p.chooseLyricsSource(provider.id);
-                    setSources(false);
-                  }}
-                >
-                  <span>{provider.label}</span>
-                  <Show when={provider.match}>
-                    {(match) => (
-                      <span class="pc-source-quality" aria-hidden="true">
-                        {{ word: 'Word sync', line: 'Line sync', plain: 'Text' }[match()]}
-                      </span>
-                    )}
-                  </Show>
-                  <Show when={p.lyricsSource() === provider.id && !p.localActive()}>
-                    <Check size={16} />
-                  </Show>
-                </button>
-              )}
-            </For>
-          </div>
-          <button class="pc-lyric-source-action pc-source-local" onClick={() => ttmlInput.click()}>
-            <span>Open timed TTML file</span>
-            <Show when={p.localActive()}>
+      <GlassPopup open={sources()} class="pc-source-menu" label="Lyrics sources">
+        <strong>Lyrics source</strong>
+        <Show when={p.lyricsCached() || p.lyricsUsingLocalFallback()}>
+          <small>{p.lyricsCached() ? 'Saved on this device' : 'Using the local engine'}</small>
+        </Show>
+        <div class="pc-source-list" role="group" aria-label="Available providers">
+          <button
+            class="pc-lyric-source-action"
+            aria-pressed={!p.lyricsSource() && !p.localActive()}
+            onClick={() => {
+              fileRevision++;
+              p.chooseLyricsSource('');
+              setSources(false);
+            }}
+          >
+            <span>Automatic</span>
+            <Show when={!p.lyricsSource() && !p.localActive()}>
               <Check size={16} />
             </Show>
           </button>
-          <Show when={!p.extendedLyrics()}>
-            <small>Connect your VyuneHD lyrics service in Settings for more sources.</small>
-          </Show>
+          <For each={p.lyricProviders()}>
+            {(provider) => (
+              <button
+                class="pc-lyric-source-action"
+                disabled={!provider.configured}
+                aria-pressed={p.lyricsSource() === provider.id && !p.localActive()}
+                title={
+                  !provider.configured
+                    ? provider.id === 'musixmatch'
+                      ? 'Requires a configured provider key'
+                      : 'Connect your lyrics service in Settings'
+                    : undefined
+                }
+                onClick={() => {
+                  fileRevision++;
+                  p.chooseLyricsSource(provider.id);
+                  setSources(false);
+                }}
+              >
+                <span>{provider.label}</span>
+                <Show when={provider.match}>
+                  {(match) => (
+                    <span class="pc-source-quality" aria-hidden="true">
+                      {{ word: 'Word sync', line: 'Line sync', plain: 'Text' }[match()]}
+                    </span>
+                  )}
+                </Show>
+                <Show when={p.lyricsSource() === provider.id && !p.localActive()}>
+                  <Check size={16} />
+                </Show>
+              </button>
+            )}
+          </For>
         </div>
-      </Show>
+        <button class="pc-lyric-source-action pc-source-local" onClick={() => ttmlInput.click()}>
+          <span>Open timed TTML file</span>
+          <Show when={p.localActive()}>
+            <Check size={16} />
+          </Show>
+        </button>
+        <Show when={!p.extendedLyrics()}>
+          <small>Connect your VyuneHD lyrics service in Settings for more sources.</small>
+        </Show>
+      </GlassPopup>
     </div>
   );
 }

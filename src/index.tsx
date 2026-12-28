@@ -15,6 +15,7 @@ import './styles/variants.css';
 import './styles/lyrics.css';
 import './styles/dock.css';
 import './styles/optics.css';
+import './styles/playerMotion.css';
 import App from './App';
 
 const root = document.getElementById('root');

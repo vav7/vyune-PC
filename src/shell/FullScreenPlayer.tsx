@@ -1,3 +1,4 @@
+import { playerPull } from '@/lib/playerMotion';
 import { opticalGlass } from '@/lib/opticalGlass';
 import { A } from '@solidjs/router';
 import { artistPath, trackPath } from '@/lib/navigation';
@@ -70,7 +71,7 @@ export function FullScreenPlayer() {
               class="pc-grabber"
               title="Close Now Playing (Esc)"
               aria-label="Exit full screen player"
-              onClick={close}
+              {...playerPull(false, close)}
             >
               <span />
             </button>

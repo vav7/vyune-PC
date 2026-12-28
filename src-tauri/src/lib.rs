@@ -414,7 +414,7 @@ async fn get_artist(
     id: String,
     name: Option<String>,
 ) -> Result<ArtistDetail, String> {
-    let key = format!("artist_v3:{id}:{}", name.as_deref().unwrap_or(""));
+    let key = format!("artist_v4:{id}:{}", name.as_deref().unwrap_or(""));
     if let Some(cached) = state.db.get_cached(&key) {
         if let Ok(a) = serde_json::from_str::<ArtistDetail>(&cached) {
             return Ok(a);
@@ -510,6 +510,18 @@ async fn get_artist_motion(
         state.db.set_cached(&key, &value.to_string(), 86400);
     }
     Ok(result)
+}
+
+#[tauri::command]
+async fn get_artist_shelf(
+    state: State<'_, AppState>,
+    id: String,
+    params: Option<String>,
+) -> Result<Vec<models::MediaCard>, String> {
+    if id.is_empty() || id.len() > 256 || params.as_deref().unwrap_or_default().len() > 4096 {
+        return Err("Invalid shelf".into());
+    }
+    innertube::artist::expand(&state.http, &id, params.as_deref()).await
 }
 
 #[tauri::command]
@@ -757,6 +769,7 @@ pub fn run() {
             get_artist,
             get_artist_socials,
             get_artist_discography,
+            get_artist_shelf,
             get_artist_motion,
             get_genres,
             get_lyrics,

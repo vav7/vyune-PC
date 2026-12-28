@@ -1,3 +1,4 @@
+import { GlassPopup } from '@/components/GlassPopup';
 import { opticalGlass } from '@/lib/opticalGlass';
 import { createEffect, createSignal, Show, type JSX } from 'solid-js';
 import { playerStore as p } from '@/store/player';
@@ -173,7 +174,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
         if (!root.contains(e.relatedTarget as Node)) close();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && open()) {
           e.stopPropagation();
           close();
           root.querySelector('button')?.focus();
@@ -190,57 +191,50 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
       >
         <Ellipsis size={22} />
       </button>
-      <Show when={open()}>
-        <div
-          use:opticalGlass="reading"
-          class="pc-track-menu pc-reading-glass"
-          role="group"
-          aria-label="Track actions"
+      <GlassPopup open={open()} class="pc-track-menu" label="Track actions">
+        <button
+          onClick={() => {
+            const t = p.current();
+            if (t) p.playNext(t);
+            close();
+          }}
         >
-          <button
-            onClick={() => {
-              const t = p.current();
-              if (t) p.playNext(t);
-              close();
-            }}
-          >
-            <ListStart size={20} /> Play next
-          </button>
-          <button
-            onClick={() => {
-              const t = p.current();
-              if (t) void libraryStore.toggleFavorite(t);
-              close();
-            }}
-          >
-            <Star size={20} selected={liked()} />{' '}
-            {liked() ? 'Remove from Favorites' : 'Add to Favorites'}
-          </button>
-          <button
-            onClick={() => {
-              if (props.onQueue) props.onQueue();
-              else uiStore.toggleSidePanel('up-next');
-              close();
-            }}
-          >
-            <List size={20} /> Up Next
-          </button>
-          <button aria-pressed={p.autoplay()} onClick={() => p.setAutoplay(!p.autoplay())}>
-            <Autoplay size={20} /> Autoplay
-            <Show when={p.autoplay()}>
-              <Check size={16} />
-            </Show>
-          </button>
-          <button
-            onClick={() => {
-              void p.seek(0);
-              close();
-            }}
-          >
-            <Restart size={20} /> Restart track
-          </button>
-        </div>
-      </Show>
+          <ListStart size={20} /> Play next
+        </button>
+        <button
+          onClick={() => {
+            const t = p.current();
+            if (t) void libraryStore.toggleFavorite(t);
+            close();
+          }}
+        >
+          <Star size={20} selected={liked()} />{' '}
+          {liked() ? 'Remove from Favorites' : 'Add to Favorites'}
+        </button>
+        <button
+          onClick={() => {
+            if (props.onQueue) props.onQueue();
+            else uiStore.toggleSidePanel('up-next');
+            close();
+          }}
+        >
+          <List size={20} /> Up Next
+        </button>
+        <button aria-pressed={p.autoplay()} onClick={() => p.setAutoplay(!p.autoplay())}>
+          <Autoplay size={20} /> Autoplay
+          <Show when={p.autoplay()}>
+            <Check size={16} />
+          </Show>
+        </button>
+        <button
+          onClick={() => {
+            void p.seek(0);
+            close();
+          }}
+        >
+          <Restart size={20} /> Restart track
+        </button>
+      </GlassPopup>
     </div>
   );
 }

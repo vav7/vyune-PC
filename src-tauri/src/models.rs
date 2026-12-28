@@ -85,6 +85,15 @@ pub struct PlaylistDetail {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ArtistShelf {
+    pub title: String,
+    pub items: Vec<MediaCard>,
+    pub browse_id: Option<String>,
+    pub params: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ArtistDetail {
     pub id: String,
     pub source: String,
@@ -102,6 +111,8 @@ pub struct ArtistDetail {
     pub singles: Vec<MediaCard>,
     #[serde(default)]
     pub related_artists: Vec<MediaCard>,
+    #[serde(default)]
+    pub shelves: Vec<ArtistShelf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -11,7 +11,7 @@ import {
 import { useParams, useSearchParams } from '@solidjs/router';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
-import { ShelfRail } from '@/components/ShelfRail';
+import { ArtistShelf as ReleaseGrid } from '@/components/ArtistShelf';
 import { Info, Play, Shuffle } from '@/components/symbols/SfIcons';
 import { playCollection } from '@/components/ReleaseDetail';
 import { uiStore } from '@/store/ui';
@@ -19,7 +19,7 @@ import { appearance } from '@/store/appearance';
 import { api } from '@/lib/api';
 import { orderedReleases, releaseYear } from '@/lib/discography';
 import { artistSocials } from '@/lib/artistSocials';
-import type { Track, MediaCard as Release } from '@/lib/types';
+import type { Track } from '@/lib/types';
 
 function ArtistActions(props: { tracks: Track[] }) {
   function showBiography() {
@@ -60,40 +60,6 @@ function ArtistActions(props: { tracks: Track[] }) {
   );
 }
 
-function ReleaseGrid(props: { title: string; items: Release[] }) {
-  const [all, setAll] = createSignal(false);
-  const [overflow, setOverflow] = createSignal(false);
-  return (
-    <Show when={props.items.length}>
-      <section class="pc-artist-section">
-        <div class="pc-section-heading">
-          <h2>{props.title}</h2>
-          <Show when={all() || overflow()}>
-            <button class="pc-section-link" aria-expanded={all()} onClick={() => setAll((v) => !v)}>
-              {all() ? 'Show fewer' : 'See all ' + props.items.length}
-            </button>
-          </Show>
-        </div>
-        <Show
-          when={all()}
-          fallback={
-            <ShelfRail
-              label={props.title}
-              class="pc-shelf pc-artist-rail"
-              onOverflowChange={setOverflow}
-            >
-              <For each={props.items}>{(item) => <MediaCard item={item} />}</For>
-            </ShelfRail>
-          }
-        >
-          <div class="pc-release-grid">
-            <For each={props.items}>{(item) => <MediaCard item={item} />}</For>
-          </div>
-        </Show>
-      </section>
-    </Show>
-  );
-}
 export default function ArtistPage() {
   const params = useParams();
   const [search] = useSearchParams();
@@ -291,6 +257,7 @@ export default function ArtistPage() {
                     Showing available releases. Some catalogue pages could not be loaded.
                   </p>
                 </Show>
+                <For each={data().shelves}>{(shelf) => <ReleaseGrid {...shelf} />}</For>
                 <Show when={data().description || socialLinks().length}>
                   <section
                     id="pc-artist-about"

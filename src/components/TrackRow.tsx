@@ -1,4 +1,5 @@
-import { For, Show } from 'solid-js';
+import { TrackContextMenu } from './TrackContextMenu';
+import { createSignal, For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
 import { artistPath, albumPath, trackPath } from '@/lib/navigation';
 import { Plus } from 'lucide-solid';
@@ -20,6 +21,7 @@ export function TrackRow(props: {
   const isPlaying = () => isActive() && playerStore.playing();
   const liked = () => libraryStore.isFavorite(props.track.id);
 
+  const [anchor, setAnchor] = createSignal<{ x: number; y: number; origin: HTMLElement }>();
   const onPlay = () => {
     if (isActive()) {
       void playerStore.toggle();
@@ -30,6 +32,20 @@ export function TrackRow(props: {
 
   return (
     <div
+      onContextMenu={(e) => {
+        e.preventDefault();
+        const origin =
+          (e.target as Element).closest('button') || e.currentTarget.querySelector('button')!;
+        const bounds = origin.getBoundingClientRect();
+        setAnchor({ x: e.clientX || bounds.right, y: e.clientY || bounds.bottom, origin });
+      }}
+      onKeyDown={(e) => {
+        if (e.key !== 'F10' || !e.shiftKey) return;
+        e.preventDefault();
+        const origin = e.target as HTMLElement;
+        const bounds = origin.getBoundingClientRect();
+        setAnchor({ x: bounds.right, y: bounds.bottom, origin });
+      }}
       onDblClick={(e) => {
         if (!(e.target as HTMLElement).closest('a,button')) onPlay();
       }}
@@ -47,7 +63,12 @@ export function TrackRow(props: {
         class="relative flex shrink-0 items-center justify-center rounded-[5px] focus-visible:outline-offset-2"
       >
         <Show when={!props.numbered} fallback={<span class="pc-track-number">{props.index}</span>}>
-          <Artwork src={props.track.thumb} alt={props.track.title} size={40} class="rounded-[5px]" />
+          <Artwork
+            src={props.track.thumb}
+            alt={props.track.title}
+            size={40}
+            class="rounded-[5px]"
+          />
         </Show>
         <span
           class={`absolute inset-0 grid place-items-center rounded-[5px] bg-black/55 text-white transition-opacity ${
@@ -112,7 +133,9 @@ export function TrackRow(props: {
       <Show when={props.showAlbum}>
         <Show
           when={albumPath(props.track)}
-          fallback={<span class="truncate text-[12.5px] text-white/48">{props.track.album ?? ''}</span>}
+          fallback={
+            <span class="truncate text-[12.5px] text-white/48">{props.track.album ?? ''}</span>
+          }
         >
           <A
             href={albumPath(props.track)!}
@@ -151,6 +174,16 @@ export function TrackRow(props: {
       <span class="text-right text-[12px] tabular-nums text-white/45">
         {formatTime(props.track.duration)}
       </span>
+      <Show when={anchor()} keyed>
+        {(point) => (
+          <TrackContextMenu
+            anchor={point}
+            track={props.track}
+            play={onPlay}
+            dismiss={() => setAnchor(undefined)}
+          />
+        )}
+      </Show>
     </div>
   );
 }

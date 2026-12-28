@@ -1,10 +1,17 @@
+import { movePlayer } from '@/lib/playerMotion';
 import { createSignal } from 'solid-js';
 
 export type SidePanelMode = 'lyrics' | 'up-next' | null;
 
 const [sidebarHidden, setSidebarHidden] = createSignal(false);
 const [sidePanel, setSidePanel] = createSignal<SidePanelMode>(null);
-const [fullscreen, setFullscreen] = createSignal(false);
+const [fullscreen, showPlayer] = createSignal(false);
+let requested = false;
+function setFullscreen(next: boolean) {
+  if (next === requested) return;
+  requested = next;
+  movePlayer(next, () => showPlayer(next));
+}
 const [paletteOpen, setPaletteOpen] = createSignal(false);
 const [toast, setToast] = createSignal<string | null>(null);
 
@@ -28,7 +35,7 @@ export const uiStore = {
   toggleSidePanel,
   fullscreen,
   setFullscreen,
-  toggleFullscreen: () => setFullscreen((f) => !f),
+  toggleFullscreen: () => setFullscreen(!requested),
   paletteOpen,
   setPaletteOpen,
   toast,
