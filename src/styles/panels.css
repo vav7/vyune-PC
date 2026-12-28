@@ -219,3 +219,54 @@ html[data-still] .pc-side-panel {
     animation: none;
   }
 }
+
+.pc-confirm-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  background: #0006;
+}
+.pc-confirm {
+  position: fixed;
+  z-index: 181;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: min(368px, 92vw);
+  outline: none;
+}
+.pc-confirm .pc-popup {
+  padding: 24px;
+  border-radius: 24px;
+  text-align: center;
+  transform-origin: center;
+}
+.pc-confirm h2 {
+  font-weight: 680;
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.pc-confirm p {
+  margin: 8px auto 22px;
+  font-weight: 430;
+  line-height: 1.45;
+  color: var(--opt-reading-muted);
+}
+.pc-confirm footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pc-confirm button {
+  padding: 10px 6px;
+  border-radius: 99px;
+  background: var(--opt-hover);
+  font-weight: 600;
+}
+.pc-confirm button:last-child {
+  background: #cb2540;
+  color: white;
+}
+.pc-confirm button:hover {
+  filter: brightness(1.13);
+}

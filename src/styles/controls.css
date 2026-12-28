@@ -107,7 +107,6 @@
   place-items: center;
 }
 .pc-track-menu,
-.pc-volume-pop,
 .pc-source-menu {
   position: absolute;
   z-index: 80;
@@ -152,9 +151,30 @@
   background: #ffffff17;
 }
 .pc-volume-pop {
-  width: 280px;
-  padding: 15px 18px;
+  width: min(280px, 88vw);
+  z-index: 90;
+  outline: none;
 }
+.pc-volume-pop .pc-reading-glass {
+  padding: 16px 18px;
+  border-radius: 22px;
+}
+.pc-hint {
+  z-index: 110;
+  pointer-events: none;
+  background: var(--vy-base);
+  color: var(--vy-ink);
+  border: 1px solid var(--vy-line);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px #0003;
+  font-size: 12px;
+  font-weight: 520;
+  padding: 5px 9px;
+}
+:is(.pc-volume-pop, .pc-hint):focus-visible {
+  outline: 2px solid var(--vy-accent);
+}
+
 .pc-capsule {
   display: flex;
   align-items: center;

@@ -29,9 +29,7 @@ export function ShelfRail(props: Props) {
     setRight(rail.scrollLeft < max - 2);
     // Align navigation to the image, not the caption or section heading.
     const first = rail.firstElementChild as HTMLElement | null;
-    const image = first?.classList.contains('pc-feature')
-      ? first
-      : ((first?.firstElementChild as HTMLElement | null) ?? first);
+    const image = (first?.firstElementChild as HTMLElement | null) ?? first;
     if (image) {
       const r = image.getBoundingClientRect(),
         outer = wrapper.getBoundingClientRect();

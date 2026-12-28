@@ -1,3 +1,4 @@
+import { ConfirmAction } from '@/components/ConfirmAction';
 import { GlassSwitch } from '@/components/GlassSwitch';
 import { createSignal, onMount } from 'solid-js';
 import { api } from '@/lib/api';
@@ -169,13 +170,13 @@ export default function SettingsPage() {
           </div>
           <div class="pc-setting-detail-row">
             <strong>Listening history</strong>
-            <button
-              class="pc-text-action pc-destructive"
+            <ConfirmAction
+              label="Clear history"
+              title="Clear listening history?"
+              detail="Recently played songs will be removed from this device. Your favorites will stay."
               disabled={busy()}
-              onClick={() => void handleClearHistory()}
-            >
-              Clear history
-            </button>
+              confirm={handleClearHistory}
+            />
           </div>
         </div>
       </section>

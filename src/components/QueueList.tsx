@@ -1,3 +1,4 @@
+import { ConfirmAction } from './ConfirmAction';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { Artwork } from './Artwork';
 import { playerStore as p } from '@/store/player';
@@ -49,7 +50,9 @@ export function QueueList(props: { compact?: boolean }) {
         Math.min(
           snapshot.length - 1,
           from +
-            Math.round((ev.clientY - y0 + list.scrollTop - startScroll) / Math.max(1, rect!.height)),
+            Math.round(
+              (ev.clientY - y0 + list.scrollTop - startScroll) / Math.max(1, rect!.height),
+            ),
         ),
       );
       setDrag({ from, to });
@@ -107,14 +110,15 @@ export function QueueList(props: { compact?: boolean }) {
           <button class="pc-text-action" aria-pressed={edit()} onClick={() => setEdit((v) => !v)}>
             {edit() ? 'Done' : 'Edit'}
           </button>
-          <button
-            class="pc-text-action"
-            onClick={() => {
-              if (confirm('Clear the queue?')) p.clearQueue();
+          <ConfirmAction
+            label="Clear"
+            title="Clear Up Next?"
+            detail="Playback will stop and all songs will be removed from this queue."
+            confirm={() => {
+              setEdit(false);
+              p.clearQueue();
             }}
-          >
-            Clear
-          </button>
+          />
         </Show>
       </header>
       <Show

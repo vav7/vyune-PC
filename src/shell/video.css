@@ -1,51 +1,69 @@
-.pc-video-dialog {
-  width: min(1080px, 92vw, calc((90vh - 56px) * 16 / 9));
-  margin: auto;
-  padding: 0;
-  overflow: hidden;
+.pc-stage.pc-video-stage {
+  display: grid;
+  place-items: center;
+  background: rgb(10 10 13 / 68%);
   color: white;
-  background: #15151a;
-  border: 1px solid #ffffff26;
-  border-radius: 20px;
-  box-shadow: 0 24px 72px #0009;
 }
-.pc-video-dialog::backdrop {
-  background: #06060acc;
+.pc-video-body {
+  width: min(92vw, calc((92dvh - 72px) * 16 / 9));
 }
-.pc-video-dialog header,
-.pc-video-dialog a,
-.pc-video-dialog button {
+.pc-video-body header,
+.pc-video-body a,
+.pc-video-retry {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
-.pc-video-dialog header {
-  height: 56px;
-  padding: 0 12px 0 20px;
-  gap: 20px;
+.pc-video-body header {
+  height: 72px;
+  gap: 16px;
 }
-.pc-video-dialog strong {
+.pc-video-body header > div {
+  min-width: 0;
   flex: 1;
+}
+.pc-video-body :is(h1, p) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.pc-video-dialog a {
-  font-size: 14px;
-  color: #fffc;
+.pc-video-body h1 {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
-.pc-video-dialog button {
-  padding: 8px;
-  background: #ffffff14;
-  border-radius: 50%;
+.pc-video-body p {
+  color: #fffb;
+  font-size: 13px;
 }
-.pc-video-dialog button:hover {
+.pc-video-body :is(button, a) {
+  height: 38px;
+  min-width: 38px;
+  justify-content: center;
+  background: #ffffff18;
+  border-radius: 99px;
+  color: white;
+}
+.pc-video-retry {
+  padding-inline: 16px;
+  font-size: 13px;
+}
+.pc-video-body :is(button, a):hover {
   background: #ffffff29;
 }
-.pc-video-dialog iframe {
+.pc-video-body iframe,
+.pc-local-video video {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 16/9;
   background: black;
   border: 0;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px #0007;
+}
+.pc-local-video {
+  width: 100%;
+}
+.pc-stage[data-view='art']:has(.pc-local-video) .pc-stage-layout {
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
 }

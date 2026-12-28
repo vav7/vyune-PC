@@ -1,7 +1,7 @@
 import { TrackContextMenu } from './TrackContextMenu';
 import { createSignal, For, Show } from 'solid-js';
 import { A } from '@solidjs/router';
-import { artistPath, albumPath, trackPath } from '@/lib/navigation';
+import { artistPath, albumPath } from '@/lib/navigation';
 import { Plus } from 'lucide-solid';
 import { Star, Play, TransportSymbol } from './symbols/SfIcons';
 import { Artwork } from './Artwork';
@@ -94,11 +94,9 @@ export function TrackRow(props: {
       </button>
 
       <div class="flex min-w-0 flex-col items-start">
-        <A
-          href={trackPath(props.track) || '#'}
-          onClick={(e) => {
-            if (!trackPath(props.track)) e.preventDefault();
-          }}
+        <button
+          type="button"
+          onClick={onPlay}
           class={`flex w-full items-center gap-1.5 truncate text-left text-[13.5px] font-medium hover:underline ${
             isActive() ? 'text-[#ff4f62]' : 'text-white/92 hover:text-white'
           }`}
@@ -109,7 +107,7 @@ export function TrackRow(props: {
               E
             </span>
           </Show>
-        </A>
+        </button>
         <div class="flex w-full items-center gap-1 truncate text-[12px] text-white/55">
           <For each={props.track.artists.slice(0, 3)}>
             {(name, i) => (

@@ -27,11 +27,11 @@ function Feature(props: { track: Track; tracks: Track[] }) {
         <Artwork
           src={props.track.thumb}
           alt={props.track.title}
-          class="size-full rounded-[10px]"
-          priority
+          class="size-full"
         />
       </div>
       <div class="pc-feature-credit">
+        <small>Chart highlight</small>
         <strong>{props.track.title}</strong>
         <span>{joinArtists(props.track.artists)}</span>
       </div>
@@ -107,7 +107,7 @@ export default function HomePage() {
             <>
               <Show when={data().globalTracks.length}>
                 <section class="pc-spotlight">
-                  <h2>Chart highlights</h2>
+                  <h2 class="sr-only">Chart highlights</h2>
                   <ShelfRail label="highlights" class="pc-spotlight-rail" step="card">
                     <For each={data().globalTracks.slice(0, 6)}>
                       {(track) => <Feature track={track} tracks={data().globalTracks} />}

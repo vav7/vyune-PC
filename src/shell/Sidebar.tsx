@@ -26,7 +26,7 @@ export function Sidebar() {
               aria-current={loc.pathname === item.to ? 'page' : undefined}
               class="pc-nav-item"
             >
-              <item.Icon size={22} />
+              <item.Icon size={19} />
               <span>{item.label}</span>
             </A>
           )}

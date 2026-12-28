@@ -55,7 +55,7 @@
   scrollbar-width: none;
 }
 .pc-nav-item {
-  height: 40px;
+  height: 38px;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -68,6 +68,8 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+.pc-nav-item svg { color: var(--vy-accent); }
+.pc-nav-item { transition: background-color 160ms ease; }
 .pc-nav-item:hover {
   background: #ffffff09;
 }
@@ -105,7 +107,7 @@
   position: relative;
 }
 .pc-page-content {
-  padding-bottom: 80px;
+  padding-bottom: 104px;
 }
 .vy-scroll {
   scrollbar-width: none;

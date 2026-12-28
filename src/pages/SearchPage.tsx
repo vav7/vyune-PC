@@ -152,6 +152,7 @@ export default function SearchPage() {
     box?.closest('main')?.scrollTo({ top: 0 });
     const value = readQuery();
     if (value) update(value, true);
+    else box.querySelector('input')?.focus({ preventScroll: true });
   });
   createEffect(
     on(

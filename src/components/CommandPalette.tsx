@@ -24,6 +24,7 @@ export function CommandPalette() {
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (playerStore.video() || document.querySelector('[role=alertdialog]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         uiStore.setPaletteOpen(!uiStore.paletteOpen());

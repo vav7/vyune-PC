@@ -1,4 +1,3 @@
-import { VideoPlayer } from '@/shell/VideoPlayer';
 import { createEffect, onCleanup, onMount, Show } from 'solid-js';
 import { Route, Router, useLocation, type RouteSectionProps } from '@solidjs/router';
 import { ChevronLeft, ChevronRight, PanelLeft } from 'lucide-solid';
@@ -57,7 +56,11 @@ function Shell(props: RouteSectionProps) {
       document.removeEventListener('fullscreenchange', sync);
     });
     const onKey = (e: KeyboardEvent) => {
-      if (playerStore.video()) return;
+      if (document.querySelector('[role=alertdialog]') || e.defaultPrevented) return;
+      if (playerStore.video()) {
+        if (e.key === 'Escape') playerStore.closeVideo();
+        return;
+      }
       if (e.key === 'F11') {
         e.preventDefault();
         void toggleWindowFullscreen();
@@ -167,7 +170,7 @@ function Shell(props: RouteSectionProps) {
       </Show>
       <FullScreenPlayer />
       <CommandPalette />
-      <Show when={playerStore.video()} keyed>{(item) => <VideoPlayer {...item} />}</Show>
+
       <div
         class="vy-toast"
         data-show={uiStore.toast() ? 'true' : 'false'}

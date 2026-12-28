@@ -419,7 +419,7 @@ await page.addInitScript(
             return;
           case 'play_track': {
             const track = args.track;
-            if (window.__failPlayback) throw new Error('Stream unavailable');
+            if (window.__failPlayback) throw new Error('No playable stream found');
             if (window.__race && track.id === 'demo-0') {
               await new Promise((resolve) => {
                 window.__resolveOld = resolve;
@@ -477,6 +477,17 @@ try {
   await page.locator('.pc-feature').first().waitFor();
   await page.waitForFunction(() => !!document.querySelector('.vy-mesh-field'));
   await snap('home-idle');
+  await check('Idle dock and volume keyboard controls', async () => {
+    assert.equal(await page.locator('.pc-dock .pc-transport').count(), 0);
+    const volume = page.getByRole('button', { name: 'Show volume controls' });
+    await volume.click();
+    const slider = page.locator('.pc-volume-pop input');
+    await slider.focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => window.__calls.some((c) => c.cmd === 'audio_set_volume'));
+    await page.keyboard.press('Escape');
+    await slider.waitFor({ state: 'detached' });
+  });
   await check('Edge glass navigation on home spotlight', async () => {
     const rail = page.locator('.pc-spotlight-rail');
     const next = page.getByRole('button', { name: 'Next highlights' });
@@ -484,9 +495,9 @@ try {
     await next.waitFor();
     const position = await next.evaluate((el) => {
       const r = el.getBoundingClientRect(),
-        rail = el.parentElement.firstElementChild.getBoundingClientRect();
+        rail = el.parentElement.querySelector('.pc-sleeve').getBoundingClientRect();
       return {
-        right: rail.right - r.right,
+        right: el.parentElement.firstElementChild.getBoundingClientRect().right - r.right,
         center: r.y + r.height / 2 - rail.y,
         height: rail.height,
         glass: getComputedStyle(el).backdropFilter,
@@ -610,6 +621,16 @@ try {
     await page.goto(base + '/settings');
     await page.getByText('125', { exact: true }).waitFor();
     await snap('settings-detail-dark');
+    await page.getByRole('button', { name: 'Clear history' }).click();
+    const warning = page.getByRole('alertdialog');
+    await warning.waitFor();
+    await snap('history-confirmation');
+    await page.keyboard.press('Escape');
+    await warning.waitFor({ state: 'detached' });
+    assert.equal(
+      await page.evaluate(() => window.__calls.some((c) => c.cmd === 'clear_history')),
+      false,
+    );
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('switch', { name: 'Light mode' }).click();
     await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -1059,6 +1080,12 @@ try {
     const topSongs = page.locator('.pc-artist-top .pc-track-row');
     assert.equal(await topSongs.count(), 6);
     const firstSong = topSongs.first().locator('button').first();
+    await topSongs.first().getByRole('button', { name: tracks[0].title, exact: true }).click();
+    await page.waitForFunction(
+      (id) => window.__calls.some((c) => c.cmd === 'play_track' && c.args.track.id === id),
+      tracks[0].id,
+    );
+    await page.locator('.pc-artist-top').waitFor();
     await firstSong.focus();
     await page.keyboard.press('Shift+F10');
     const actions = page.getByRole('group', { name: 'Song actions' });
@@ -1190,11 +1217,11 @@ try {
     );
     await snap('artist-performances');
     await live.locator('a').first().click();
-    const dialog = page.getByRole('dialog', { name: 'Live session 0' });
+    const dialog = page.getByRole('region', { name: 'Live session 0' });
     await dialog.frameLocator('iframe').locator('video[data-playing=true]').waitFor();
     assert.match(await dialog.locator('iframe').getAttribute('src'), /autoplay=1/);
     await dialog.getByRole('button', { name: 'Close video' }).click();
-    await page.locator('dialog.pc-video-dialog').waitFor({ state: 'detached' });
+    await page.locator('.pc-video-stage').waitFor({ state: 'detached' });
     await live.getByRole('button', { name: 'Show fewer' }).click();
     await page.getByRole('button', { name: 'About artist' }).click();
     await page.locator('#pc-artist-about:focus').waitFor();
@@ -1301,17 +1328,72 @@ try {
     }
     await page.getByRole('button', { name: 'Exit full screen player' }).click();
   });
+  await check('Local audio and video use the app transport without a network player', async () => {
+    await page.goto(base);
+    const open = async (name, mimeType, buffer) => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: 'Open media file' }).click();
+      await (await chooser).setFiles({ name, mimeType, buffer });
+    };
+    const wav = Buffer.alloc(80044);
+    wav.write('RIFF');
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(80000, 40);
+    await open('Local test.wav', 'audio/wav', wav);
+    const dock = page.locator('footer.pc-dock');
+    await page.waitForFunction(
+      () => Number(document.querySelector('footer .pc-seek input')?.value) > 0.1,
+    );
+    await dock.getByRole('button', { name: 'Pause', exact: true }).click();
+    await dock.getByRole('button', { name: 'Play', exact: true }).waitFor();
+    const webm = await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      const recorder = new MediaRecorder(canvas.captureStream(15), { mimeType: 'video/webm' });
+      const ready = new Promise((resolve) => (recorder.ondataavailable = (e) => resolve(e.data)));
+      recorder.start();
+      for (let i = 0; i < 32; i++) {
+        ctx.fillStyle = 'rgb(25,85,' + (90 + i) + ')';
+        ctx.fillRect(0, 0, 300, 150);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      recorder.stop();
+      return Array.from(new Uint8Array(await (await ready).arrayBuffer()));
+    });
+    await open('Local picture.webm', 'video/webm', Buffer.from(webm));
+    await page.waitForFunction(
+      () => document.querySelector('.pc-local-video video')?.currentTime > 0.1,
+    );
+    await page.locator('.pc-stage .pc-play').click();
+    await page.waitForFunction(() => document.querySelector('.pc-local-video video')?.paused);
+    assert.equal(await page.locator('iframe').count(), 0);
+    assert.equal(
+      await page.evaluate(() => window.__calls.some((c) => c.cmd === 'play_track')),
+      false,
+    );
+  });
   await check('Unavailable audio, manual retry and video handoff', async () => {
     await page.goto(base + '/?video-test');
     await page.getByRole('button', { name: 'Play Aqua Film', exact: true }).click();
     const dock = page.locator('footer.pc-dock');
-    await dock.getByRole('button', { name: 'Open video player' }).click();
-    await page.locator('dialog.pc-video-dialog').waitFor();
+    await page.locator('.pc-video-stage').waitFor();
+    await page.getByRole('button', { name: 'Retry audio' }).waitFor();
     await page.keyboard.press('Escape');
-    await page.locator('dialog.pc-video-dialog').waitFor({ state: 'detached' });
+    await page.locator('.pc-video-stage').waitFor({ state: 'detached' });
     await page.evaluate(() => (window.__failPlayback = false));
     await dock.getByRole('button', { name: 'Play', exact: true }).click();
-    await page.waitForFunction(() => window.__calls.filter((c) => c.cmd === 'play_track').length === 2);
+    await page.waitForFunction(
+      () => window.__calls.filter((c) => c.cmd === 'play_track').length === 2,
+    );
     await dock.locator('.pc-dock-credit').hover();
     await dock.getByRole('button', { name: 'More options' }).click();
     await dock.getByRole('button', { name: 'Open video player' }).click();

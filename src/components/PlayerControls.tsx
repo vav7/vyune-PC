@@ -202,16 +202,18 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
         >
           <ListStart size={20} /> Play next
         </button>
-        <button
-          onClick={() => {
-            const t = p.current();
-            if (t) void libraryStore.toggleFavorite(t);
-            close();
-          }}
-        >
-          <Star size={20} selected={liked()} />{' '}
-          {liked() ? 'Remove from Favorites' : 'Add to Favorites'}
-        </button>
+        <Show when={!p.local()}>
+          <button
+            onClick={() => {
+              const t = p.current();
+              if (t) void libraryStore.toggleFavorite(t);
+              close();
+            }}
+          >
+            <Star size={20} selected={liked()} />{' '}
+            {liked() ? 'Remove from Favorites' : 'Add to Favorites'}
+          </button>
+        </Show>
         <button
           onClick={() => {
             if (props.onQueue) props.onQueue();

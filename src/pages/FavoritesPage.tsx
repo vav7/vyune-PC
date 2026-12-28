@@ -1,3 +1,4 @@
+import { A } from '@solidjs/router';
 import { For, Show } from 'solid-js';
 import { Play } from '@/components/symbols/SfIcons';
 import { TrackRow } from '@/components/TrackRow';
@@ -26,8 +27,9 @@ export default function FavoritesPage() {
       <Show
         when={favs().length > 0}
         fallback={
-          <div class="grid h-64 place-items-center text-center text-[13.5px] text-white/50">
-            Favorite a song to save it here.
+          <div class="pc-empty">
+            <p>Favorite a song to save it here.</p>
+            <A class="pc-section-link" href="/search">Find songs</A>
           </div>
         }
       >

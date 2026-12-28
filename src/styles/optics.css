@@ -1,10 +1,10 @@
 /* Shared optical material. The backdrop is the source of colour, never a fixed hue.
    Very large reading surfaces stay frosted; lenses only where the controls float. */
 :root {
-  --opt-dock-tint: rgb(16 16 20 / 0.57);
+  --opt-dock-tint: rgb(24 24 29 / 0.72);
   --opt-control-tint: rgb(18 18 18 / 0.32);
   --opt-control-filter: saturate(150%) blur(8px);
-  --opt-reading-tint: rgb(19 21 27 / 0.7);
+  --opt-reading-tint: rgb(40 40 40 / 0.70);
   --opt-rim: rgb(255 255 255 / 0.17);
   --opt-glint: rgb(255 255 255 / 0.29);
   --opt-depth: rgb(0 0 0 / 0.12);
@@ -45,7 +45,7 @@ html:not([data-opaque]) .pc-reading-glass[data-optical] {
     var(--optical-shine, linear-gradient(152deg, #ffffff0b, transparent 55%)),
     var(--opt-reading-tint);
   background-size: 100% 100%;
-  backdrop-filter: blur(16px) saturate(125%) var(--optical-filter, brightness(1));
+  backdrop-filter: blur(var(--panel-blur,24px)) saturate(var(--panel-chroma,150%)) var(--optical-filter, brightness(1));
   border: 1px solid var(--opt-rim);
   box-shadow:
     0 14px 34px #0003,
@@ -63,12 +63,14 @@ html:not([data-opaque]) .pc-reading-glass[data-optical] {
   color: var(--opt-reading-muted);
 }
 .pc-search-suggestions {
-  border-radius: 24px;
+  --panel-blur: 60px;
+  --panel-chroma: 220%;
+  border-radius: 12px;
   width: min(392px, 100%);
   padding: 7px;
 }
 .pc-search-form {
-  height: 44px;
+  height: 40px;
 }
 .pc-search-form:focus-within {
   outline: 2px solid #399bfa;
@@ -364,12 +366,6 @@ html[data-vy-theme='light'] .glass-switch[aria-checked='true'] {
   font-weight: 650;
 }
 
-@media (min-width: 1280px) {
-  :root {
-    --sidebar-w: 232px;
-    --gutter: 36px;
-  }
-}
 @media (min-width: 1024px) and (max-width: 1279px) {
   :root {
     --sidebar-w: 212px;
@@ -402,7 +398,7 @@ html[data-vy-theme='light'] .glass-switch[aria-checked='true'] {
   font-weight: 650;
 }
 .pc-catalog {
-  gap: 24px;
+  gap: clamp(26px, 2.5vw, 40px);
 }
 .pc-media-card > div:first-child {
   transition: scale 240ms var(--opt-motion);
@@ -433,7 +429,7 @@ html[data-vy-theme='light']:not([data-opaque]) .pc-sidebar {
   border-radius: 12px;
 }
 .pc-genre-tile strong {
-  font-size: 18px;
+  font-size: 15px;
 }
 
 /* Reduced transparency must disable every lens (including pseudo planes). */
@@ -550,8 +546,8 @@ html:not([data-opaque]) .pc-artist-actions .pc-control-glass[data-optical] {
 
 /* A single optical atmosphere extends across the navigation, detail and footer areas. */
 html:not([data-opaque]) .pc-sidebar {
-  background: rgb(12 16 22 / 0.19);
-  backdrop-filter: blur(22px) saturate(118%);
+  background: color-mix(in srgb, var(--opt-reading-tint) 78%, transparent);
+  backdrop-filter: blur(24px) saturate(125%);
   border-color: #ffffff0c;
 }
 html[data-vy-theme='light']:not([data-opaque]) .pc-sidebar {

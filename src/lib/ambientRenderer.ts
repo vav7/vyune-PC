@@ -10,6 +10,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     powerPreference: 'low-power',
   });
   if (!gl) return null;
+  gl.disable(gl.DITHER);
   const floatFiltering = !!(
     gl.getExtension('OES_texture_float') && gl.getExtension('OES_texture_float_linear')
   );

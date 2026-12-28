@@ -37,106 +37,90 @@
 }
 .pc-feature {
   position: relative;
-  isolation: isolate;
-  overflow: hidden;
   flex: 0 0 calc((100% - 20px) / 2);
-  height: clamp(200px, 17.2vw, 250px);
-  border-radius: 22px;
-  border: 1px solid #ffffff20;
-  background: linear-gradient(
-    112deg,
-    color-mix(in oklab, var(--art-shadow) 82%, black),
-    var(--art-mid) 56%,
-    var(--art-tone)
-  );
+  min-width: 0;
   container: feature / inline-size;
   scroll-snap-align: start;
-  color: white;
+  padding-top: 76px;
 }
-.pc-feature::after {
+.pc-sleeve {
+  position: relative;
+  aspect-ratio: 1.75;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: linear-gradient(115deg, var(--art-shadow), var(--art-mid) 48%, var(--art-tone));
+}
+.pc-sleeve > div {
+  position: absolute;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 1;
+  box-shadow: 0 0 42px #0005;
+}
+.pc-sleeve::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #0008, transparent 75%);
-  z-index: -1;
-  pointer-events: none;
-}
-.pc-sleeve {
-  position: absolute;
-  right: 10%;
-  top: 50%;
-  width: 41%;
-  aspect-ratio: 1;
-  transform: translateY(-50%) rotate(5deg);
-  z-index: 0;
-  border-radius: 10px;
-  box-shadow: 0 12px 22px #0006;
-}
-.pc-sleeve::before {
-  content: '';
-  position: absolute;
-  inset: 3%;
-  z-index: -1;
-  border-radius: 50%;
-  transform: translateX(26%);
-  background:
-    radial-gradient(circle, #111 3%, var(--art-mid) 3.5% 30%, #111 31% 34%, transparent 35%),
-    conic-gradient(from 10deg, #111114, #474749 12%, #0b0b0d 22%, #171719 30%, #59595c 39%, #111114 50%);
-  box-shadow:
-    inset 0 0 0 2px #161618,
-    0 6px 12px #0005;
+  background: linear-gradient(25deg, #0005, transparent 35%);
+  box-shadow: inset 0 0 0 1px #ffffff12;
+  border-radius: inherit;
 }
 .pc-feature-credit {
   position: absolute;
-  z-index: 1;
-  left: 5%;
-  top: 19%;
-  width: 40%;
-  overflow-wrap: anywhere;
-  min-width: 0;
-  text-shadow: 0 1px 8px #0004;
+  inset: 0 0 auto;
+  display: grid;
+  gap: 2px;
 }
-.pc-feature-credit strong {
-  font-size: clamp(20px, 5.75cqw, 35px);
-  font-weight: 740;
-  letter-spacing: -0.04em;
-  line-height: 1.08;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.pc-feature-credit small {
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--vy-soft);
+  letter-spacing: 0.045em;
 }
+.pc-feature-credit strong,
 .pc-feature-credit span {
-  display: block;
-  margin-top: 6px;
-  font-size: clamp(13px, 3cqw, 17px);
-  color: #ffffffe6;
+  font-size: clamp(15px, 3.8cqw, 17px);
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+.pc-feature-credit strong {
+  font-weight: 620;
+}
+.pc-feature-credit span {
+  color: var(--vy-soft);
 }
 .pc-feature-play {
   position: absolute;
-  left: 5%;
-  bottom: 11%;
+  inset: 76px 0 0;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  gap: 10px;
+  align-items: flex-end;
+  padding: 14px;
   color: white;
-  font-size: 13px;
-  font-weight: 650;
-  user-select: none;
+  font-size: 12px;
+  line-height: 40px;
+  text-shadow: 0 1px 6px #0009;
+  border-radius: 12px;
 }
 .pc-feature-play > span {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
   color: #18181b;
   background: white;
   box-shadow: 0 3px 12px #0002;
   transition: scale 0.18s var(--pc-spring);
+}
+.pc-feature-play:hover > span {
+  scale: 1.06;
 }
 .pc-feature-play:active > span {
   scale: 0.94;
@@ -170,7 +154,7 @@
   font-weight: 400;
 }
 .pc-media-card > div:first-child {
-  box-shadow: none !important;
+  box-shadow: 0 2px 8px #0001;
 }
 .pc-chart-list {
   display: grid;
@@ -183,12 +167,12 @@
   gap: 20px;
 }
 .pc-loading i {
-  height: 230px;
+  height: clamp(220px, 22vw, 364px);
   border-radius: 22px;
   background: #ffffff0b;
 }
 .pc-empty {
-  padding: 42px;
+  padding: 32px 0;
   color: var(--vy-soft);
   display: grid;
   gap: 12px;

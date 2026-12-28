@@ -249,7 +249,7 @@ html[data-vy-theme='light'] .pc-release-shuffle {
 .pc-release-tracks .pc-track-row + .pc-track-row {
   border-top: 1px solid var(--vy-line);
 }
-.pc-release-tracks .pc-track-row > div > a {
+.pc-release-tracks .pc-track-row > div > button {
   font-size: clamp(13.5px, 1.04cqw, 16px);
 }
 .pc-release-tracks .pc-track-row > div > div,
@@ -468,4 +468,13 @@ html[data-still] :is(.pc-artist-hero-content, .pc-artist-wordmark) {
   html:not([data-still]) .pc-performance:is(:hover, :focus-visible) img {
     scale: 1.04;
   }
+}
+
+.pc-release-detail > .pc-release-tracks .pc-track-row:focus-within,
+.pc-artist-top .pc-track-row:focus-within {
+  background: color-mix(in srgb, var(--vy-ink) 7%, transparent);
+}
+.pc-artist-page > .pc-empty,
+.pc-page-content > .pc-empty {
+  padding: 56px var(--gutter);
 }

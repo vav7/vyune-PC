@@ -5,7 +5,7 @@
   display: none;
 }
 .pc-search-box {
-  width: min(544px, 100%);
+  width: min(444px, 100%);
   margin: auto;
   position: sticky;
   top: 10px;
@@ -41,9 +41,9 @@
 .pc-search-suggestions {
   position: absolute;
   left: 0;
-  top: 48px;
+  top: 44px;
   z-index: 40;
-  width: min(304px, 100%);
+  width: min(334px, 100%);
   max-height: min(600px, 72vh);
   border-radius: 13px;
   padding: 8px 10px;

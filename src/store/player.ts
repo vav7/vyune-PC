@@ -1,3 +1,4 @@
+import { chooseFiles, loadFile, releaseFiles } from '@/lib/localMedia';
 import { batch, createEffect, createSignal, onCleanup } from 'solid-js';
 import { api } from '@/lib/api';
 import { createLyricsStore } from './lyrics';
@@ -6,13 +7,26 @@ import { uiStore } from './ui';
 import { libraryStore } from './library';
 
 const [queue, setQueue] = createSignal<Track[]>([]);
-type Video = Pick<Track, 'id' | 'title'>;
+type Video = Pick<Track, 'id' | 'title'> & { subtitle?: string };
+const [local, setLocal] = createSignal<ReturnType<typeof loadFile>>();
+function openFile() {
+  chooseFiles((tracks) => {
+    setPlayingFrom('This device');
+    void playAt(0, tracks);
+  });
+}
+function releaseLocal() {
+  local()?.dispose();
+  setLocal(undefined);
+}
+
 const [video, setVideo] = createSignal<Video | null>(null);
 
 function watch(item: Video) {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(item.id)) return;
   if (status() === 'playing' || status() === 'loading') void pause();
-  setVideo({ id: item.id, title: item.title });
+  setVideo({ id: item.id, title: item.title, subtitle: item.subtitle });
+  uiStore.setFullscreen(true);
 }
 
 const [playingFrom, setPlayingFrom] = createSignal('Up Next');
@@ -74,7 +88,7 @@ let lastVolume = 0.85;
 let initialized = false;
 
 function prefetchTrack(track: Track) {
-  if (!track?.id || prefetched.has(track.id)) return;
+  if (!track?.id || track.source === 'local' || prefetched.has(track.id)) return;
   prefetched.add(track.id);
   if (prefetched.size > 120) prefetched.clear();
   void api.prefetchTrack(track).catch(() => {
@@ -92,7 +106,7 @@ const lyricStore = createLyricsStore(current);
 let radioLoadedFor: string | null = null;
 
 async function extendWithRadio(track: Track, revision: number) {
-  if (track.source !== 'yt' || radioLoadedFor === track.id) return;
+  if (!wantsPlay || track.source !== 'yt' || radioLoadedFor === track.id) return;
   radioLoadedFor = track.id;
   try {
     const recs = await api.getRadio(track.id);
@@ -119,6 +133,8 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
   seekGuardUntil = 0;
   uiStore.clearToast();
   const track = q[newIndex];
+  releaseLocal();
+  if (newQueue) releaseFiles(newQueue);
   batch(() => {
     setVideo(null);
     if (newQueue) setQueue(newQueue);
@@ -132,6 +148,41 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
   setDurationSec(track.duration || 0);
 
   try {
+    if (track.source === 'local') {
+      void api.stop();
+      lyricStore.reset();
+      const session = loadFile(track, volume(), {
+        progress(position, duration) {
+          if (revision !== playRevision) return;
+          observedAt = performance.now();
+          observedPosition = position;
+          setDurationSec(duration);
+          setPositionSec(position);
+          setVisualPosition(position);
+        },
+        shouldPlay: () => revision === playRevision && wantsPlay && status() === 'playing',
+        playing() {
+          if (revision === playRevision && wantsPlay) setStatus('playing');
+        },
+        ended() {
+          if (revision === playRevision) {
+            setStatus('ended');
+            if (wantsPlay && !video()) void next(true);
+          }
+        },
+        failed() {
+          if (revision !== playRevision) return;
+          setStatus('error');
+          uiStore.showToast(
+            'This file could not be decoded. Try a supported audio or video format.',
+          );
+        },
+      });
+      setLocal(session);
+      if (track.isVideo) uiStore.setFullscreen(true);
+      await session.play();
+      return;
+    }
     const playback = api.playTrack(track);
     void lyricStore.loadLyricsFor(track);
     await playback;
@@ -140,12 +191,19 @@ async function playAt(newIndex: number, newQueue?: Track[]) {
     if (revision !== playRevision) return;
     void libraryStore.refreshHistory();
     const upcoming = queue()[index() + 1];
-    if (upcoming) prefetchTrack(upcoming);
+    if (upcoming && wantsPlay) prefetchTrack(upcoming);
     if (autoplay() && queue().length <= 2) void extendWithRadio(track, revision);
   } catch (err) {
     if (revision !== playRevision) return;
     setStatus('error');
-    uiStore.showToast(`Playback failed: ${String(err)}`);
+    if (
+      track.source === 'yt' &&
+      wantsPlay &&
+      !video() &&
+      String(err).includes('No playable stream')
+    )
+      watch(track);
+    else uiStore.showToast(`Playback failed: ${String(err)}`);
   }
 }
 
@@ -194,6 +252,9 @@ function moveInQueue(from: number, to: number) {
   else if (from > active && to <= active) setIndex(active + 1);
 }
 function clearQueue() {
+  releaseLocal();
+  releaseFiles([]);
+  setVideo(null);
   lyricStore.reset();
   ++playRevision;
   wantsPlay = false;
@@ -214,6 +275,7 @@ function removeFromQueue(idx: number) {
     clearQueue();
     return;
   }
+  releaseFiles(updated);
   setQueue(updated);
   if (idx < active) setIndex(active - 1);
   else if (idx === active) void playAt(Math.min(idx, updated.length - 1), updated);
@@ -221,7 +283,8 @@ function removeFromQueue(idx: number) {
 async function pause() {
   wantsPlay = false;
   setStatus('paused');
-  await api.pause();
+  if (local()) local()!.media.pause();
+  else await api.pause();
 }
 async function toggle() {
   const st = status();
@@ -229,7 +292,8 @@ async function toggle() {
     await pause();
   } else if (st === 'paused') {
     wantsPlay = true;
-    await api.resume();
+    if (local()) await local()!.play();
+    else await api.resume();
   } else if (current()) await playAt(index());
 }
 async function next(auto = false) {
@@ -273,7 +337,8 @@ async function seek(sec: number) {
   observedPosition = clamped;
   observedAt = performance.now();
   seekGuardUntil = observedAt + 350;
-  await api.seek(clamped);
+  if (local()) local()!.media.currentTime = clamped;
+  else await api.seek(clamped);
 }
 
 async function setVolume(v: number) {
@@ -281,6 +346,7 @@ async function setVolume(v: number) {
   setVolumeSignal(clamped);
   setMuted(clamped === 0);
   if (clamped > 0) lastVolume = clamped;
+  if (local()) local()!.media.volume = clamped;
   await api.setVolume(clamped);
 }
 
@@ -289,9 +355,7 @@ async function toggleMute() {
     await setVolume(lastVolume > 0 ? lastVolume : 0.85);
   } else {
     lastVolume = volume();
-    setMuted(true);
-    setVolumeSignal(0);
-    await api.setVolume(0);
+    await setVolume(0);
   }
 }
 
@@ -316,9 +380,11 @@ function initListeners() {
     }
     if (st.durationSec > 0) setDurationSec(st.durationSec);
     if (st.status === 'error' && st.error) {
-      uiStore.showToast(`Playback error: ${st.error}`);
+      if (cur.source === 'yt' && wantsPlay && !video() && !st.error.includes('output device'))
+        watch(cur);
+      else uiStore.showToast(`Playback error: ${st.error}`);
     }
-    if (st.status === 'ended') {
+    if (st.status === 'ended' && !video() && wantsPlay) {
       void next(true);
     }
   });
@@ -339,9 +405,14 @@ function initListeners() {
 }
 
 export const playerStore = {
+  local,
+  openFile,
   video,
   watch,
-  closeVideo: () => setVideo(null),
+  closeVideo: () => {
+    uiStore.setFullscreen(false);
+    setVideo(null);
+  },
   playingFrom,
   queue,
   index,

@@ -89,6 +89,7 @@ export function createLyricsStore(current: Accessor<Track | null>) {
     if (track) void loadLyricsFor(track);
   }
   async function loadLyricsFor(input: Track) {
+    if (input.source === "local") return;
     const reqId = ++lyricsRequestId;
     const track = lyricsQuery(input);
     const key = JSON.stringify([track.source, track.id]);

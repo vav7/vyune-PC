@@ -1,7 +1,7 @@
 :root {
   --haze: blur(32px) saturate(175%) brightness(0.93);
   --haze-tint: linear-gradient(150deg, #fff1, transparent 40%), #12121670;
-  --vy-base: #101010;
+  --vy-base: #18181b;
   --vy-ink: #f8f8f8;
   --vy-soft: #c9c9c9;
   --vy-accent: #ff4165;
@@ -60,6 +60,18 @@ select {
   isolation: isolate;
   background: #0f1012;
 }
+/* Keep navigation and browsing quiet while the stage retains the whole cover field. */
+.vy-scene-ambient[data-scope='library'][data-artist='false'][data-release='false'] {
+  background: var(--vy-base);
+}
+.vy-scene-ambient[data-scope='library'][data-artist='false'][data-release='false']
+  :is(.pc-ambient-gpu, .vy-mesh-field, .vy-cover-diffusion) {
+  --field-alpha: 0.32;
+  opacity: var(--field-alpha);
+}
+.vy-scene-ambient[data-scope='library'][data-artist='false'][data-release='false'] .vy-mesh-shade {
+  background: color-mix(in srgb, var(--vy-base) 18%, transparent);
+}
 .vy-mesh-field {
   position: absolute;
   inset: 0;
@@ -104,7 +116,7 @@ html[data-opaque] .vy-scene-ambient {
     opacity: 0;
   }
   to {
-    opacity: 1;
+    opacity: var(--field-alpha, 1);
   }
 }
 @keyframes pc-mesh-drift {
