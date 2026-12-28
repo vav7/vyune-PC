@@ -49,7 +49,10 @@ export const Radio = symbol(() => (
     <path d="M8.3 8a5.6 5.6 0 0 0 0 8m7.4-8a5.6 5.6 0 0 1 0 8M5.4 5a9.8 9.8 0 0 0 0 14m13.2-14a9.8 9.8 0 0 1 0 14" />
   </>
 ));
-export const Menu = symbol(() => <path d="M4.4 6.5h15.2M4.4 12h15.2M4.4 17.5h15.2" />, 'three-lines');
+export const Menu = symbol(
+  () => <path d="M4.4 6.5h15.2M4.4 12h15.2M4.4 17.5h15.2" />,
+  'three-lines',
+);
 // A compact source/filter glyph: three centered strokes form a tapered silhouette.
 export const LyricsProviderSymbol = symbol(
   () => <path d="M3.9 6.6h16.2M6.9 12h10.2M9.4 17.4h5.2" />,
@@ -134,10 +137,13 @@ export const ListEnd = symbol(() => (
   </>
 ));
 export const Restart = symbol(() => (
-  <path stroke-width="2" d="M5.3 7.25a8.3 8.3 0 1 1-1.2 7.3M5.3 2.9v4.7H10"/>
+  <path stroke-width="2" d="M5.3 7.25a8.3 8.3 0 1 1-1.2 7.3M5.3 2.9v4.7H10" />
 ));
 export const Autoplay = symbol(() => (
-  <path stroke-width="2.15" d="M12 12c-2.2-3.26-3.8-5.1-6.1-5.1-5.52 0-5.52 10.2 0 10.2 4.35 0 7.85-10.2 12.2-10.2 5.52 0 5.52 10.2 0 10.2-2.3 0-3.9-1.84-6.1-5.1Z"/>
+  <path
+    stroke-width="2.15"
+    d="M12 12c-2.2-3.26-3.8-5.1-6.1-5.1-5.52 0-5.52 10.2 0 10.2 4.35 0 7.85-10.2 12.2-10.2 5.52 0 5.52 10.2 0 10.2-2.3 0-3.9-1.84-6.1-5.1Z"
+  />
 ));
 export const ListStart = symbol(() => (
   <>
@@ -163,7 +169,9 @@ function speaker(kind: 'none' | 'low' | 'high' | 'mute') {
       />
       <g stroke-width="1.4">
         {kind === 'low' || kind === 'high' ? <path d="M14.2 9a5.1 5.1 0 0 1 0 6" /> : null}
-        {kind === 'high' ? <path d="M17 6.75a8.5 8.5 0 0 1 0 10.5M19.9 4.35a12.4 12.4 0 0 1 0 15.3" /> : null}
+        {kind === 'high' ? (
+          <path d="M17 6.75a8.5 8.5 0 0 1 0 10.5M19.9 4.35a12.4 12.4 0 0 1 0 15.3" />
+        ) : null}
       </g>
       {kind === 'mute' ? <path d="m17 9 4.8 6m0-6L17 15" /> : null}
     </>
@@ -209,25 +217,16 @@ export const AutomaticSymbol = symbol(() => (
 ));
 // Original optical symbols, drawn on a common 24-point grid and sized by
 // perceived mass rather than the viewBox. Alternate states use enclosed fills.
-// Original quotation bubble: two readable curved closing quotes and a
-// lower-left speech tail. Shape shared across all lyrics entry points.
+// A wide quotation panel and two independently legible punctuation marks.
 const QUOTE_BUBBLE =
-  'M7.3 3.15h9.4c3.65 0 5.3 1.8 5.3 5.4v4.6c0 3.55-1.7 5.35-5.3 5.35h-5.35l-4.42 3.08c-.68.46-1.3.16-1.3-.61v-2.69C3.2 17.72 2 16.07 2 13.15v-4.6c0-3.6 1.65-5.4 5.3-5.4Z';
+  'M5.7 3.8H18.3Q21.3 3.8 21.3 6.8V14Q21.3 17.1 18.3 17.1H10.1L6 21V17.1H5.7Q2.7 17.1 2.7 14V6.8Q2.7 3.8 5.7 3.8Z';
 const QUOTE_PAIR =
-  'M8.35 7.36c-1.39 0-2.29 1.05-2.29 2.33 0 1.31 1.04 2.24 2.45 2.15-.08.78-.62 1.45-1.56 1.96l.6 1.17c2.22-.83 3.36-2.58 3.36-4.75 0-1.7-.98-2.86-2.56-2.86Zm6.8 0c-1.39 0-2.29 1.05-2.29 2.33 0 1.31 1.04 2.24 2.45 2.15-.08.78-.62 1.45-1.56 1.96l.6 1.17c2.22-.83 3.36-2.58 3.36-4.75 0-1.7-.98-2.86-2.56-2.86Z';
+  'M7 7.7h3.9v3.1c0 2-1.1 3.15-3 3.85l-.5-1.3c.95-.45 1.4-1 1.45-1.8H7zm6.1 0H17v3.1c0 2-1.1 3.15-3 3.85l-.5-1.3c.95-.45 1.4-1 1.45-1.8H13.1z';
 function QuoteBubbleShape(props: { active: boolean }) {
-  // The fill variant's punched quotation marks have the same optical area
-  // as the inactive version; no ambiguous square dots or center tail.
   return (
-    <g data-vy-lyrics-symbol={props.active ? 'filled' : 'outline'}>
-      {props.active ? (
-        <path d={QUOTE_BUBBLE + QUOTE_PAIR} fill="currentColor" fill-rule="evenodd" stroke="none" />
-      ) : (
-        <>
-          <path d={QUOTE_BUBBLE} fill="none" stroke-width="1.85" stroke-linejoin="round" />
-          <path d={QUOTE_PAIR} fill="currentColor" stroke="none" />
-        </>
-      )}
+    <g data-vy-lyrics-symbol={props.active ? 'selected-outline' : 'outline'}>
+      <path d={QUOTE_BUBBLE} fill="none" stroke-width="2.2" stroke-linejoin="round" />
+      <path d={QUOTE_PAIR} fill="currentColor" stroke="none" />
     </g>
   );
 }
@@ -316,7 +315,12 @@ export function Star(props: Props & { selected?: boolean }) {
 type TransportName = 'previous' | 'next' | 'play' | 'pause';
 export function TransportSymbol(props: { name: TransportName; classic?: boolean }) {
   return (
-    <svg aria-hidden="true" data-vy-transport-glyph={props.name} viewBox="0 0 32 32" fill="currentColor">
+    <svg
+      aria-hidden="true"
+      data-vy-transport-glyph={props.name}
+      viewBox="0 0 32 32"
+      fill="currentColor"
+    >
       {props.name === 'play' ? (
         <path d="M6.8 5.9C6.8 4.1 8.6 3.1 10.2 4.1l17 10.2c1.5.9 1.5 2.5 0 3.4l-17 10.2c-1.6 1-3.4 0-3.4-1.8Z" />
       ) : props.name === 'pause' ? (
@@ -353,7 +357,10 @@ function PlaybackLine(props: Props & { kind: 'shuffle' | 'repeat' | 'repeat1' })
     >
       {local.kind === 'shuffle' ? (
         <>
-          <path stroke-width="2.65" d="M4.2 8.5h3.3c7.2 0 9.7 15 16.9 15h3.2m-4.6-4.1 4.7 4.1-4.7 4.1" />
+          <path
+            stroke-width="2.65"
+            d="M4.2 8.5h3.3c7.2 0 9.7 15 16.9 15h3.2m-4.6-4.1 4.7 4.1-4.7 4.1"
+          />
           <path
             stroke-width="2.65"
             d="M4.2 23.5h3.3c2.1 0 3.9-1.5 5.5-3.7m5.8-8.1c1.7-2.1 3.4-3.2 5.6-3.2h3.2m-4.6-4.1 4.7 4.1-4.7 4.1"
@@ -370,7 +377,12 @@ function PlaybackLine(props: Props & { kind: 'shuffle' | 'repeat' | 'repeat1' })
 }
 export function VyuneMark() {
   return (
-    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" fill="currentColor">
+    <svg
+      aria-hidden="true"
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 22 22"
+      fill="currentColor"
+    >
       <path d="M0 3h5.5L11 16 16.5 3H22l-9 17H9zM9 3h4l-2 8z" />
     </svg>
   );

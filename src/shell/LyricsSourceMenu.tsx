@@ -1,11 +1,11 @@
-import { GlassLens } from '@/components/GlassLens';
+import { opticalGlass } from '@/lib/opticalGlass';
 import { createEffect, createSignal, For, Show, onCleanup } from 'solid-js';
 import { Check, ChevronDown } from '@/components/symbols/SfIcons';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
 import { readTtml } from '@/lib/timedLyrics';
 
-export function LyricsSourceMenu() {
+export function LyricsSourceMenu(props: { compact?: boolean }) {
   const [sources, setSources] = createSignal(false);
   const caption = () =>
     p.lyrics()?.source ||
@@ -67,20 +67,36 @@ export function LyricsSourceMenu() {
         }}
       />
       <button
-        class="pc-source-trigger pc-control-glass"
+        use:opticalGlass="control"
+        class={props.compact ? 'pc-source-trigger pc-icon' : 'pc-source-trigger pc-control-glass'}
         aria-label="Lyrics source"
         aria-expanded={sources()}
         onClick={() => setSources((v) => !v)}
       >
-        <Show when={p.lyrics()}>
-          <Check size={15} />
+        <Show
+          when={props.compact}
+          fallback={
+            <>
+              <Show when={p.lyrics()}>
+                <Check size={15} />
+              </Show>
+              <span>{caption()}</span>
+              <ChevronDown size={15} />
+            </>
+          }
+        >
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M4 6h16M7 12h10m-7 6h4"
+              stroke="currentColor"
+              stroke-width="2.3"
+              stroke-linecap="round"
+            />
+          </svg>
         </Show>
-        <span>{caption()}</span>
-        <ChevronDown size={15} />
       </button>
       <Show when={sources()}>
-        <div class="pc-source-menu pc-reading-glass">
-            <GlassLens />
+        <div use:opticalGlass="reading" class="pc-source-menu pc-reading-glass">
           <strong>Lyrics source</strong>
           <Show when={p.lyricsCached() || p.lyricsUsingLocalFallback()}>
             <small>{p.lyricsCached() ? 'Saved on this device' : 'Using the local engine'}</small>

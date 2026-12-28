@@ -77,7 +77,7 @@ select {
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-texture {
   inset: -10%;
-  animation: pc-mesh-drift 30s ease-in-out infinite alternate;
+  animation: pc-mesh-drift 5s ease-out both;
   animation-play-state: paused;
 }
 .vy-scene-ambient[data-active='true'] .vy-mesh-texture {
@@ -86,13 +86,15 @@ select {
 .vy-mesh-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(152deg, rgb(7 8 12 / 32%), rgb(8 7 12 / 46%) 76%);
+  background: linear-gradient(152deg, rgb(7 8 12 / 20%), rgb(8 7 12 / 33%) 76%);
 }
 .vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
-  background: linear-gradient(110deg, rgb(5 7 11 / 12%), rgb(5 7 11 / 34%) 62%, rgb(5 7 11 / 42%));
+  background:
+    radial-gradient(ellipse at 78% 42%, rgb(9 13 21 / 28%), transparent 68%),
+    linear-gradient(110deg, rgb(5 7 11 / 5%), rgb(5 7 11 / 13%) 62%, rgb(5 7 11 / 22%));
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-scope='library'] .vy-mesh-shade {
-  background: rgb(252 252 255 / 77%);
+  background: rgb(248 248 250 / 64%);
 }
 html[data-opaque] .vy-scene-ambient {
   display: none;
@@ -152,13 +154,13 @@ html[data-still] .vy-mesh-texture {
   display: none;
 }
 .vy-scene-ambient[data-scope='library'][data-active='true'] .vy-mesh-texture {
-  animation: pc-mesh-drift 30s ease-in-out infinite alternate;
+  animation: pc-mesh-drift 5s ease-out both;
 }
 html[data-vy-theme='light'] .vy-scene-ambient[data-scope='stage'] .vy-mesh-shade {
   background: linear-gradient(
     115deg,
-    rgb(248 248 250 / 0.68),
-    rgb(248 248 250 / 0.8) 70%,
-    rgb(248 248 250 / 0.83)
+    rgb(248 248 250 / 0.59),
+    rgb(248 248 250 / 0.68) 70%,
+    rgb(248 248 250 / 0.72)
   );
 }

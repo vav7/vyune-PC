@@ -1,0 +1,653 @@
+/* Shared optical material. The backdrop is the source of colour, never a fixed hue.
+   Very large reading surfaces stay frosted; lenses only where the controls float. */
+:root {
+  --opt-dock-tint: rgb(14 16 20 / 0.36);
+  --opt-control-tint: rgb(26 30 36 / 0.12);
+  --opt-reading-tint: rgb(19 24 30 / 0.61);
+  --opt-rim: rgb(255 255 255 / 0.17);
+  --opt-glint: rgb(255 255 255 / 0.29);
+  --opt-depth: rgb(0 0 0 / 0.12);
+  --opt-reading-ink: #f8f8fa;
+  --opt-reading-muted: #d0d0d4;
+  --opt-hover: rgb(255 255 255 / 0.12);
+  --opt-motion: cubic-bezier(0.18, 0.85, 0.24, 1);
+}
+html[data-vy-theme='light'] {
+  --opt-dock-tint: rgb(249 249 250 / 0.54);
+  --opt-control-tint: rgb(255 255 255 / 0.23);
+  --opt-reading-tint: rgb(249 249 250 / 0.77);
+  --opt-rim: rgb(45 46 52 / 0.18);
+  --opt-glint: rgb(255 255 255 / 0.64);
+  --opt-depth: rgb(30 32 42 / 0.1);
+  --opt-reading-ink: #19191d;
+  --opt-reading-muted: #47474e;
+  --opt-hover: rgb(0 0 0 / 0.08);
+}
+html:not([data-opaque]) :is(.pc-control-glass, .pc-search-form)[data-optical] {
+  color: inherit;
+  background:
+    var(--optical-shine, linear-gradient(160deg, #fff1, transparent 53%, #0000000c)),
+    var(--opt-control-tint);
+  background-size: 100% 100%;
+  backdrop-filter: blur(9px) saturate(124%) var(--optical-filter, brightness(1));
+  border: 1px solid var(--opt-rim);
+  box-shadow:
+    inset 0 1px 1px var(--opt-glint),
+    inset 0 -1px 1px var(--opt-depth),
+    0 3px 9px #0002;
+}
+html:not([data-opaque]) .pc-reading-glass[data-optical] {
+  background:
+    var(--optical-shine, linear-gradient(152deg, #ffffff0b, transparent 55%)),
+    var(--opt-reading-tint);
+  background-size: 100% 100%;
+  backdrop-filter: blur(27px) saturate(123%) var(--optical-filter, brightness(1));
+  border: 1px solid var(--opt-rim);
+  box-shadow:
+    0 14px 34px #0003,
+    inset 0 1px 1px var(--opt-glint),
+    inset 0 -1px 1px var(--opt-depth);
+  color: var(--opt-reading-ink);
+}
+.pc-track-menu button:is(:hover, :focus-visible),
+.pc-source-menu .pc-lyric-source-action:is(:hover, :focus-visible, [aria-pressed='true']),
+.pc-suggestion-row[data-highlighted='true'] {
+  background: var(--opt-hover);
+}
+.pc-search-suggestions small,
+.pc-source-menu small {
+  color: var(--opt-reading-muted);
+}
+.pc-search-suggestions {
+  border-radius: 18px;
+  width: min(392px, 100%);
+  padding: 7px;
+}
+.pc-search-form {
+  height: 44px;
+}
+.pc-search-form:focus-within {
+  outline: 2px solid #399bfa;
+  outline-offset: 2px;
+}
+.pc-suggestion-row {
+  min-height: 32px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.pc-suggestion-row:not([data-kind='query']) {
+  border-top-color: var(--vy-line);
+}
+.pc-suggestion-row strong {
+  font-weight: 620;
+  font-size: 14px;
+}
+.pc-suggestion-row small {
+  font-size: 12px;
+}
+.pc-dock {
+  --dock-size: clamp(60px, 4.7vw, 70px);
+  width: min(832px, calc(100% - var(--dock-left) - var(--dock-right) - 36px));
+}
+.pc-dock .pc-transport-compact {
+  gap: 2px;
+}
+.pc-dock .pc-transport-compact button {
+  width: clamp(28px, 2.8vw, 40px);
+}
+.pc-dock .pc-transport-compact button > svg {
+  width: clamp(23px, 1.8vw, 31px);
+}
+.pc-dock .pc-transport-compact button[aria-pressed] > svg {
+  width: clamp(18px, 1.5vw, 23px);
+}
+.pc-dock .pc-icon {
+  width: clamp(30px, 2.6vw, 39px);
+}
+.pc-dock-credit {
+  gap: 11px;
+}
+.pc-dock-credit strong {
+  font-size: 14px;
+  font-weight: 660;
+}
+.pc-dock-credit small {
+  font-size: 12px;
+}
+.pc-dock .pc-dock-options button.pc-control-glass {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.pc-dock .pc-transport button:enabled:hover,
+.pc-dock .pc-icon:enabled:hover {
+  background: var(--opt-hover);
+}
+.pc-dock .pc-seek .pc-range-lens {
+  display: none;
+}
+.pc-dock .pc-seek input::-webkit-slider-thumb {
+  opacity: 0;
+}
+.pc-dock-media .pc-seek {
+  bottom: -3px;
+}
+.pc-dock .pc-seek .pc-range-field {
+  line-height: 0;
+}
+.pc-dock .pc-seek input {
+  --bar-height: 2px;
+  --rail: transparent;
+}
+.pc-dock .pc-seek input:is(:hover, :focus-visible, :active) {
+  --rail: color-mix(in srgb, var(--vy-ink) 16%, transparent);
+}
+
+/* Floating groups share a lens instead of looking like a stack of nested glass buttons. */
+.pc-stage-corner-capsule {
+  --control-size: clamp(38px, 2.65vw, 48px);
+  gap: 2px;
+  padding: 3px;
+  position: relative;
+  border-radius: 999px;
+}
+html:not([data-opaque]) .pc-stage .pc-stage-corner-capsule[data-optical] {
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+}
+.pc-stage-corner-capsule::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  background: var(--optical-shine, none), var(--opt-control-tint);
+  background-size: 100% 100%;
+  backdrop-filter: blur(9px) saturate(125%) var(--optical-filter, brightness(1));
+  box-shadow:
+    inset 0 1px 1px var(--opt-glint),
+    inset 0 0 0 1px var(--opt-rim),
+    inset 0 -1px 1px var(--opt-depth),
+    0 5px 16px #0003;
+  pointer-events: none;
+}
+.pc-stage-corner-capsule {
+  isolation: auto;
+  z-index: 0;
+}
+.pc-stage-corner-capsule button {
+  width: var(--control-size);
+  height: var(--control-size);
+  min-height: var(--control-size);
+  padding: 0;
+  border-radius: 999px;
+}
+.pc-stage-corner-capsule button[aria-pressed='true'],
+.pc-stage-corner-capsule button[aria-expanded='true'] {
+  color: var(--stage-ink);
+  background: var(--stage-selection);
+  box-shadow: none;
+}
+.pc-stage .pc-stage-lyric-tools {
+  align-items: center;
+  gap: 5px;
+}
+.pc-provider-caption {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--stage-muted);
+  max-width: 132px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pc-stage-lyric-tools .pc-source-menu {
+  left: -44px;
+  right: auto;
+  bottom: calc(100% + 14px);
+}
+.pc-stage-lyric-tools .pc-source-trigger svg:last-child {
+  rotate: none;
+}
+.pc-stage .pc-stage-right > .pc-transport {
+  justify-content: space-evenly;
+  gap: 0;
+}
+.pc-stage-right .pc-transport button {
+  width: clamp(56px, 5.2vw, 92px);
+  color: var(--stage-ink);
+}
+.pc-stage-right .pc-transport button > svg {
+  width: clamp(34px, 3.7vw, 55px);
+}
+.pc-stage-right .pc-transport .pc-play > svg {
+  width: clamp(42px, 4.4vw, 66px);
+}
+.pc-stage .pc-transport button:enabled:hover {
+  background: none;
+}
+.pc-stage .pc-transport button:enabled:active {
+  background: none;
+  scale: 0.88;
+}
+.pc-stage-title {
+  align-items: center;
+}
+.pc-stage-title h1 {
+  font-size: clamp(28px, 3.15vw, 50px);
+  font-weight: 720;
+}
+.pc-stage-title p {
+  font-weight: 500;
+  margin-top: 0.25em;
+}
+.pc-stage-origin {
+  position: static;
+  margin-bottom: 16px;
+  font-weight: 570;
+  font-size: 13px;
+}
+.pc-stage-right {
+  max-width: 570px;
+  margin-inline: auto;
+}
+.pc-stage-right > .pc-volume {
+  width: 82%;
+}
+.pc-stage .pc-one-line {
+  color: var(--stage-muted);
+  margin-bottom: 8px;
+  min-height: 2em;
+}
+.pc-stage-title .pc-favorite {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  backdrop-filter: none;
+}
+.pc-stage .pc-next-btn {
+  color: inherit;
+}
+.pc-stage .pc-cover-button {
+  box-shadow:
+    0 32px 66px -22px #000a,
+    0 2px 9px #0004;
+}
+.pc-stage[data-view='lyrics'] .pc-cover-button {
+  width: min(91%, var(--art-edge));
+}
+
+/* Range visuals and hit target are separate. Native slider handles all keyboard/input logic.
+   Only the 16px optical thumb translates; no image or filter rebuild on a position tick. */
+.pc-range-field {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+:is(.pc-seek, .pc-volume) .pc-range-field input {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+}
+:is(.pc-seek, .pc-volume) .pc-range-field input::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: calc((var(--bar-height) - 16px) / 2);
+  background: transparent;
+  box-shadow: none;
+  scale: 1;
+}
+.pc-range-lens {
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  top: 50%;
+  left: calc(var(--range-fill) + var(--thumb-offset));
+  translate: -50% -50%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--stage-fill, var(--vy-ink)) 84%, transparent);
+  box-shadow:
+    0 2px 5px #0004,
+    inset 0 0 0 1px var(--opt-rim),
+    inset 0 1px 0 var(--opt-glint);
+  opacity: 0;
+  scale: 0.75;
+  transition:
+    opacity 150ms,
+    scale 240ms var(--opt-motion),
+    background-color 160ms;
+}
+.pc-range-field:is(:hover, :focus-within, [data-thumb-visible='true']) .pc-range-lens {
+  opacity: 1;
+  scale: 1;
+}
+.pc-range-field:has(input:active) .pc-range-lens {
+  scale: 1.65;
+  background:
+    var(--optical-shine, none),
+    color-mix(in srgb, var(--stage-fill, var(--vy-ink)) 35%, transparent);
+  background-size: 100% 100%;
+  backdrop-filter: blur(1px) saturate(145%) var(--optical-filter, brightness(1));
+}
+.pc-range-field:has(input:disabled) .pc-range-lens {
+  opacity: 0.33;
+}
+
+/* A wide, flat capsule with a broad white thumb; active light bends through a shallow lip. */
+.glass-switch {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border-radius: 999px;
+  width: 64px;
+  height: 28px;
+  padding: 2px;
+  border: 0;
+  background: rgb(142 142 147 / 0.36);
+  box-shadow: none;
+  transition: background-color 220ms var(--opt-motion);
+  overflow: visible;
+}
+html[data-vy-theme='light'] .glass-switch:not([aria-checked='true']) {
+  background: rgb(142 142 147 / 0.24);
+}
+.glass-switch[aria-checked='true'] {
+  background: #30d158;
+}
+html[data-vy-theme='light'] .glass-switch[aria-checked='true'] {
+  background: #34c759;
+}
+.glass-switch .glass-switch-thumb {
+  border-radius: inherit;
+  width: 40px;
+  height: 24px;
+  flex: none;
+  background: #fff;
+  box-shadow: 0 1px 3px #0003;
+  transform-origin: left center;
+  transition:
+    translate 280ms var(--opt-motion),
+    scale 210ms var(--opt-motion),
+    background 160ms;
+}
+.glass-switch[aria-checked='true'] .glass-switch-thumb {
+  translate: 20px 0;
+  transform-origin: right center;
+}
+.glass-switch:active .glass-switch-thumb {
+  scale: 1.12 1.03;
+  background: var(--optical-shine, none), #ffffffc7;
+  background-size: 100% 100%;
+  backdrop-filter: blur(0.3px) saturate(112%) var(--optical-filter, brightness(1));
+  box-shadow:
+    inset 0 1px 1px #fff9,
+    0 2px 4px #0003;
+}
+.glass-switch:dir(rtl) .glass-switch-thumb {
+  transform-origin: right center;
+}
+.glass-switch:dir(rtl)[aria-checked='true'] .glass-switch-thumb {
+  translate: -20px 0;
+  transform-origin: left center;
+}
+.pc-settings-dialog .pc-preferences h3 {
+  color: var(--opt-reading-muted);
+  font-size: 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+}
+.pc-settings-dialog .glass-setting-row {
+  border-radius: 0;
+  margin: 0;
+  background: color-mix(in srgb, var(--opt-reading-ink) 5%, transparent);
+}
+.pc-settings-dialog .glass-setting-row + .glass-setting-row {
+  border-top: 1px solid var(--vy-line);
+}
+.pc-settings-dialog .pc-pref-group {
+  border-radius: 14px;
+  overflow: hidden;
+}
+.pc-settings-dialog .pc-done {
+  border-radius: 99px;
+  font-weight: 650;
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --sidebar-w: 232px;
+    --gutter: 36px;
+  }
+}
+@media (min-width: 1024px) and (max-width: 1279px) {
+  :root {
+    --sidebar-w: 212px;
+  }
+}
+/* Editorial shell: content is the hero, not a wall of nested translucent boxes. */
+.pc-sidebar {
+  padding: 18px 13px 16px;
+  background: linear-gradient(100deg, #0a0a102b, transparent), var(--haze-tint);
+}
+.pc-nav-item {
+  font-weight: 520;
+  letter-spacing: -0.01em;
+}
+.pc-nav-item[aria-current='page'] {
+  color: var(--vy-ink);
+  background: color-mix(in srgb, var(--vy-ink) 9%, transparent);
+  border-color: transparent;
+}
+.pc-brand {
+  margin-bottom: 25px;
+  letter-spacing: -0.04em;
+}
+.pc-catalog h1 {
+  font-size: clamp(29px, 2.45vw, 37px);
+  font-weight: 710;
+}
+.pc-catalog h2 {
+  font-size: 19px;
+  font-weight: 650;
+}
+.pc-catalog {
+  gap: 24px;
+}
+.pc-media-card > div:first-child {
+  transition: scale 240ms var(--opt-motion);
+}
+.pc-media-card:active > div:first-child {
+  scale: 0.97;
+}
+.pc-media-card :is(strong, small),
+.pc-history-card :is(strong, small) {
+  line-height: 1.4;
+}
+.pc-side-panel {
+  border-radius: 20px;
+  border-color: var(--opt-rim);
+}
+html:not([data-opaque]) .pc-side-panel {
+  background: color-mix(in srgb, var(--opt-reading-tint) 76%, transparent);
+  backdrop-filter: blur(28px) saturate(153%);
+}
+html:not([data-opaque]) .pc-edge-arrow[data-optical] {
+  color: white;
+  background: #10101642;
+}
+html[data-vy-theme='light']:not([data-opaque]) .pc-sidebar {
+  background: #ffffffa8;
+}
+.pc-genre-tile {
+  border-radius: 12px;
+}
+.pc-genre-tile strong {
+  font-size: 18px;
+}
+
+/* Reduced transparency must disable every lens (including pseudo planes). */
+html[data-opaque] .pc-dock-glass {
+  background: var(--vy-base) !important;
+}
+html[data-opaque] :is(.pc-dock-glass, .pc-stage-corner-capsule)::before {
+  backdrop-filter: none;
+  background: transparent;
+  box-shadow: none;
+}
+html[data-opaque] :is(.pc-range-lens, .glass-switch-thumb) {
+  backdrop-filter: none !important;
+}
+html[data-still] :is(.pc-range-lens, .glass-switch, .glass-switch-thumb) {
+  transition: none;
+}
+@media (max-width: 1150px) {
+  .pc-stage-right {
+    max-width: none;
+  }
+  .pc-stage-right .pc-transport button {
+    width: clamp(46px, 5.5vw, 68px);
+  }
+}
+@media (max-height: 690px) {
+  .pc-stage-origin {
+    margin-bottom: 8px;
+  }
+  .pc-stage-title {
+    margin-bottom: 12px;
+  }
+}
+
+.pc-settings-detail {
+  padding-bottom: 110px;
+}
+.pc-setting-group {
+  background: color-mix(in srgb, var(--vy-ink) 6%, transparent);
+  border: 1px solid var(--vy-line);
+  border-radius: 15px;
+  overflow: hidden;
+}
+.pc-setting-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  gap: 10px;
+  min-height: 49px;
+}
+.pc-setting-detail-row + .pc-setting-detail-row {
+  border-top: 1px solid var(--vy-line);
+}
+.pc-setting-detail-row strong {
+  font-weight: 570;
+  display: block;
+}
+.pc-setting-detail-row small {
+  color: var(--vy-soft);
+  display: block;
+  margin-top: 3px;
+  max-width: 60ch;
+  font-size: 12px;
+}
+.pc-setting-value {
+  color: var(--vy-soft);
+  font-weight: 500;
+  text-align: right;
+}
+.pc-setting-detail-row .pc-destructive {
+  color: var(--vy-accent);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--vy-accent) 10%, transparent);
+  padding: 7px 12px;
+}
+.pc-setting-detail-row .pc-service-row input {
+  min-height: 37px;
+  border-radius: 9px;
+}
+.pc-setting-detail-row .pc-done {
+  padding: 8px 18px;
+}
+dialog.vy-palette.pc-reading-glass {
+  border-radius: 22px;
+}
+dialog.vy-palette .border-white\/10 {
+  border-color: var(--vy-line);
+}
+
+html[data-opaque] .pc-dock-glass::after {
+  background: none;
+}
+html[data-opaque] .glass-switch:active .glass-switch-thumb {
+  background: #fff;
+}
+html[data-opaque] .pc-range-field:has(input:active) .pc-range-lens {
+  background: var(--stage-fill, var(--vy-ink));
+}
+html:not([data-opaque]) .pc-dock .pc-dock-options .pc-control-glass[data-optical] {
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+}
+
+html[data-vy-theme='light'] .pc-setting-group {
+  background: rgb(255 255 255 / 0.48);
+}
+html:not([data-opaque]) .pc-artist-actions .pc-control-glass[data-optical] {
+  color: white;
+  background-color: rgb(17 17 20 / 0.23);
+}
+
+/* A single optical atmosphere extends across the navigation, detail and footer areas. */
+html:not([data-opaque]) .pc-sidebar {
+  background: rgb(12 16 22 / 0.19);
+  backdrop-filter: blur(22px) saturate(118%);
+  border-color: #ffffff0c;
+}
+html[data-vy-theme='light']:not([data-opaque]) .pc-sidebar {
+  background: rgb(250 250 252 / 0.34);
+}
+html:not([data-opaque]) .pc-stage :is(.pc-seek, .pc-volume) input::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(to right, #ffffff24 0 var(--range-fill), #00000032 var(--range-fill) 100%),
+    var(--artwork-rail);
+}
+html[data-vy-theme='light']:not([data-opaque])
+  .pc-stage
+  :is(.pc-seek, .pc-volume)
+  input::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(to right, #ffffff04 0 var(--range-fill), #ffffff87 var(--range-fill) 100%),
+    var(--artwork-rail);
+}
+html:not([data-opaque]) .pc-stage .pc-range-lens {
+  background: #ffffffeb;
+}
+html[data-vy-theme='light']:not([data-opaque]) .pc-stage .pc-range-lens {
+  background: #f9f9fa;
+}
+.pc-stage .pc-stage-lyric-tools button[aria-pressed='true'] {
+  color: color-mix(in srgb, var(--stage-ink) 74%, #91d5ef);
+}
+
+.pc-stage .pc-track-menu {
+  width: min(272px, calc(100vw - 40px));
+  padding: 8px;
+  border-radius: 22px;
+}
+.pc-stage .pc-track-menu button {
+  min-height: 42px;
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pc-range-lens,
+  .glass-switch,
+  .glass-switch-thumb {
+    transition: none;
+  }
+}

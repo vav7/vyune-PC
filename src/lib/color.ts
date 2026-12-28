@@ -1,11 +1,23 @@
 import { createResource, type Accessor } from 'solid-js';
 import { FIELD_SIZE, idleField, paletteOf, spatialField, rasterizeField } from './mesh';
+let neutralTexture = '';
 export const dusk = {
   palette: paletteOf(new Uint8ClampedArray()),
   pixels: idleField(),
-  texture: '',
+  get texture() {
+    return (neutralTexture ||= bitmapTexture(this.pixels));
+  },
   source: null as string | null,
 };
+function bitmapTexture(field: Float32Array) {
+  const size = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  ctx.putImageData(new ImageData(rasterizeField(field, size), size, size), 0, 0);
+  return canvas.toDataURL('image/png');
+}
 type ArtworkField = typeof dusk;
 const cache = new Map<string, ArtworkField>();
 const pending = new Map<string, Promise<ArtworkField>>();
@@ -48,14 +60,7 @@ async function measure(url: string): Promise<ArtworkField> {
       },
       get texture() {
         if (!texture) {
-          const size = 512;
-          canvas.width = canvas.height = size;
-          ctx.putImageData(
-            new ImageData(rasterizeField((pixels ??= spatialField(data)), size), size, size),
-            0,
-            0,
-          );
-          texture = canvas.toDataURL('image/png');
+          texture = bitmapTexture((pixels ??= spatialField(data)));
         }
         return texture;
       },

@@ -1,3 +1,4 @@
+import { opticalGlass } from '@/lib/opticalGlass';
 import { A } from '@solidjs/router';
 import { artistPath, trackPath } from '@/lib/navigation';
 import { createEffect, createResource, createSignal, For, Show } from 'solid-js';
@@ -5,8 +6,22 @@ import { MotionArtwork } from '@/components/MotionArtwork';
 import { appearance } from '@/store/appearance';
 import { api } from '@/lib/api';
 import { Artwork } from '@/components/Artwork';
-import { Favorite, TrackMenu, Transport, Scrubber, VolumeControl } from '@/components/PlayerControls';
-import { Maximize, Minimize, LyricsSymbol, StageViewSymbol, List } from '@/components/symbols/SfIcons';
+import {
+  Favorite,
+  TrackMenu,
+  Transport,
+  Scrubber,
+  VolumeControl,
+  ShuffleControl,
+  RepeatControl,
+} from '@/components/PlayerControls';
+import {
+  Maximize,
+  Minimize,
+  LyricsSymbol,
+  StageViewSymbol,
+  List,
+} from '@/components/symbols/SfIcons';
 import { QueueList } from '@/components/QueueList';
 import { LyricsView, LyricStrip } from './LyricsView';
 import { playerStore as p } from '@/store/player';
@@ -60,8 +75,11 @@ export function FullScreenPlayer() {
               <span />
             </button>
             <button
+              use:opticalGlass="control"
               class="pc-icon pc-control-glass"
-              aria-label={windowFullscreen() ? 'Exit window full screen' : 'Enter window full screen'}
+              aria-label={
+                windowFullscreen() ? 'Exit window full screen' : 'Enter window full screen'
+              }
               onClick={() => void toggleWindowFullscreen()}
             >
               <Show when={windowFullscreen()} fallback={<Maximize size={21} />}>
@@ -82,38 +100,60 @@ export function FullScreenPlayer() {
               >
                 <Artwork src={track().thumb} alt={track().title} class="pc-stage-art" priority />
                 <Show when={albumMotion()?.id === track().id && albumMotion()?.url} keyed>
-                  {(url) => <MotionArtwork class="pc-album-motion" url={url} poster={track().thumb} />}
+                  {(url) => (
+                    <MotionArtwork class="pc-album-motion" url={url} poster={track().thumb} />
+                  )}
                 </Show>
               </button>
             </div>
-            <div class="pc-stage-lyric-tools">
-              <button
-                class="pc-icon pc-control-glass"
-                aria-label="Lyrics"
-                aria-pressed={lyricsVisible()}
-                onClick={() => {
-                  setView(lyricsVisible() ? 'art' : 'lyrics');
-                  setReveal(false);
-                }}
+            <div class="pc-stage-lyric-tools flex flex-col items-center gap-1.5">
+              <div
+                class="pc-stage-corner-capsule pc-capsule pc-control-glass"
+                use:opticalGlass="control"
               >
-                <LyricsSymbol size={21} active={lyricsVisible()} />
-              </button>
+                <button
+                  class="pc-icon"
+                  aria-label="Lyrics"
+                  aria-pressed={lyricsVisible()}
+                  onClick={() => {
+                    setView(lyricsVisible() ? 'art' : 'lyrics');
+                    setReveal(false);
+                  }}
+                >
+                  <LyricsSymbol size={21} active={lyricsVisible()} />
+                </button>
+                <LyricsSourceMenu compact />
+              </div>
+              <span class="pc-provider-caption" role="status">
+                {p.lyrics()?.source ||
+                  (p.lyricsLoading()
+                    ? 'Loading…'
+                    : p.lyricsSource()
+                      ? 'No lyrics from source'
+                      : 'Automatic')}
+              </span>
             </div>
             <div class="pc-stage-footer">
-              <LyricsSourceMenu />
-              <button
-                class="pc-icon pc-control-glass pc-next-btn"
-                aria-label={view() === 'queue' ? 'Artwork' : 'Up Next'}
-                aria-pressed={view() === 'queue'}
-                onClick={() => {
-                  setReveal(false);
-                  setView(view() === 'queue' ? 'art' : 'queue');
-                }}
+              <div
+                use:opticalGlass="control"
+                class="pc-stage-corner-capsule pc-capsule pc-control-glass"
               >
-                <Show when={view() === 'queue'} fallback={<List size={20} />}>
-                  <StageViewSymbol mode="Art" active />
-                </Show>
-              </button>
+                <ShuffleControl />
+                <RepeatControl />
+                <button
+                  class="pc-icon pc-next-btn"
+                  aria-label={view() === 'queue' ? 'Artwork' : 'Up Next'}
+                  aria-pressed={view() === 'queue'}
+                  onClick={() => {
+                    setReveal(false);
+                    setView(view() === 'queue' ? 'art' : 'queue');
+                  }}
+                >
+                  <Show when={view() === 'queue'} fallback={<List size={20} />}>
+                    <StageViewSymbol mode="Art" active />
+                  </Show>
+                </button>
+              </div>
               <TrackMenu
                 onQueue={() => {
                   setReveal(false);
@@ -134,7 +174,9 @@ export function FullScreenPlayer() {
                       <>
                         <div class="pc-stage-origin">
                           Playing from {p.playingFrom()}
-                          {p.playingFrom() === 'Album' && track().album ? '  •  ' + track().album : ''}
+                          {p.playingFrom() === 'Album' && track().album
+                            ? '  •  ' + track().album
+                            : ''}
                         </div>
                         <div class="pc-stage-title">
                           <div>
@@ -154,7 +196,10 @@ export function FullScreenPlayer() {
                                 {(name, i) => (
                                   <>
                                     <Show when={i() > 0}>, </Show>
-                                    <A href={artistPath(name, track().artistIds?.[i()])} onClick={close}>
+                                    <A
+                                      href={artistPath(name, track().artistIds?.[i()])}
+                                      onClick={close}
+                                    >
                                       {name}
                                     </A>
                                   </>
@@ -194,7 +239,7 @@ export function FullScreenPlayer() {
                 >
                   <LyricsView large />
                   <Show when={reveal()}>
-                    <div class="pc-revealed-controls pc-reading-glass">
+                    <div use:opticalGlass="reading" class="pc-revealed-controls pc-reading-glass">
                       <button
                         class="pc-text-action"
                         onClick={() => {

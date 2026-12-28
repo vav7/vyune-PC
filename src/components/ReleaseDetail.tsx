@@ -1,3 +1,4 @@
+import { opticalGlass } from '@/lib/opticalGlass';
 import { children, createMemo, For, Show, type JSX } from 'solid-js';
 import { Artwork } from './Artwork';
 import { TrackRow } from './TrackRow';
@@ -20,6 +21,7 @@ export function ReleaseActions(props: { tracks: Track[] }) {
     <div class="pc-release-actions">
       <button
         type="button"
+        use:opticalGlass="control"
         class="pc-release-shuffle pc-control-glass"
         aria-label="Shuffle"
         title="Shuffle"
@@ -68,7 +70,9 @@ export function ReleaseDetail(props: {
   });
   const summary = createMemo(() => {
     const count = props.tracks.length;
-    const seconds = Math.round(props.tracks.reduce((sum, t) => sum + Math.max(0, t.duration || 0), 0));
+    const seconds = Math.round(
+      props.tracks.reduce((sum, t) => sum + Math.max(0, t.duration || 0), 0),
+    );
     const minutes = Math.floor(seconds / 60);
     const remainder = seconds % 60;
     return [
@@ -96,7 +100,10 @@ export function ReleaseDetail(props: {
         </div>
       </header>
       <section class="pc-release-tracks">
-        <Show when={props.tracks.length} fallback={<div class="pc-empty">No tracks available.</div>}>
+        <Show
+          when={props.tracks.length}
+          fallback={<div class="pc-empty">No tracks available.</div>}
+        >
           <For each={props.tracks}>
             {(track, index) => (
               <TrackRow

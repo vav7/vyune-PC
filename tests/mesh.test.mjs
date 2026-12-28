@@ -4,7 +4,8 @@ import { FIELD_SIZE, idleField, rasterizeField, spatialField, paletteOf } from '
 const N = FIELD_SIZE;
 function artwork(fn) {
   const data = new Uint8ClampedArray(N * N * 4);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) data.set([...fn(x, y), 255], (y * N + x) * 4);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) data.set([...fn(x, y), 255], (y * N + x) * 4);
   return data;
 }
 const at = (field, x, y) => Array.from(field.slice((y * N + x) * 4, (y * N + x) * 4 + 3));
@@ -66,6 +67,17 @@ test('empty queue colors remain independent of cover sampling', () => {
   assert.notDeepEqual(at(original, 12, 18), at(original, 40, 58));
   spatialField(artwork(() => [220, 90, 24]));
   assert.deepEqual(idleField(), original);
+});
+
+test('minor warm detail does not turn a dark sleeve into a warm full-screen wash', () => {
+  const field = spatialField(
+    artwork((x, y) => (Math.hypot(x - 45, y - 40) < 5 ? [240, 40, 35] : [11, 18, 36])),
+  );
+  const corner = at(field, 5, 5),
+    accent = at(field, 45, 40);
+  assert.ok(corner[2] > corner[0]);
+  assert.ok(accent[0] > accent[2]);
+  assert.ok(field.filter((v, i) => i % 4 === 0 && v > 0.32).length < FIELD_SIZE ** 2 * 0.22);
 });
 
 test('distinct small blue and violet marks spread beyond their edges on a red sleeve', () => {

@@ -1,9 +1,18 @@
-import { createEffect, createMemo, createResource, createSignal, onCleanup, For, Show } from 'solid-js';
+import { opticalGlass } from '@/lib/opticalGlass';
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  onCleanup,
+  For,
+  Show,
+} from 'solid-js';
 import { useParams, useSearchParams } from '@solidjs/router';
 import { MediaCard } from '@/components/MediaCard';
 import { TrackRow } from '@/components/TrackRow';
 import { ShelfRail } from '@/components/ShelfRail';
-import { Play, Shuffle } from '@/components/symbols/SfIcons';
+import { Info, Play, Shuffle } from '@/components/symbols/SfIcons';
 import { playCollection } from '@/components/ReleaseDetail';
 import { uiStore } from '@/store/ui';
 import { appearance } from '@/store/appearance';
@@ -23,6 +32,7 @@ function ArtistActions(props: { tracks: Track[] }) {
   return (
     <div class="pc-artist-actions">
       <button
+        use:opticalGlass="control"
         class="pc-icon pc-control-glass"
         aria-label="Shuffle artist songs"
         disabled={!props.tracks.length}
@@ -38,10 +48,13 @@ function ArtistActions(props: { tracks: Track[] }) {
       >
         <Play size={26} fill="currentColor" />
       </button>
-      <button class="pc-icon pc-control-glass" aria-label="About artist" onClick={showBiography}>
-        <span aria-hidden="true" class="pc-info-glyph">
-          i
-        </span>
+      <button
+        use:opticalGlass="control"
+        class="pc-icon pc-control-glass"
+        aria-label="About artist"
+        onClick={showBiography}
+      >
+        <Info size={22} />
       </button>
     </div>
   );
@@ -98,7 +111,9 @@ export default function ArtistPage() {
   const socialLinks = createMemo(() =>
     artistSocials(
       [
-        ...(artist.state === 'ready' && socials()?.id === artist()?.id ? socials()?.links || [] : []),
+        ...(artist.state === 'ready' && socials()?.id === artist()?.id
+          ? socials()?.links || []
+          : []),
         artist.state === 'ready' ? artist()?.description || '' : '',
       ].join(' '),
     ),
@@ -134,7 +149,8 @@ export default function ArtistPage() {
     setLogoFailed(false);
   });
   createEffect(() => {
-    if (artist.state === 'ready') appearance.setArtistArt(artist()?.banner || artist()?.thumb || null);
+    if (artist.state === 'ready')
+      appearance.setArtistArt(artist()?.banner || artist()?.thumb || null);
     else appearance.setArtistArt(null);
   });
   createEffect(() => {
@@ -240,7 +256,9 @@ export default function ArtistPage() {
                         </Show>
                       </div>
                       <div class="pc-artist-top">
-                        <For each={showAllSongs() ? data().topTracks : data().topTracks.slice(0, 6)}>
+                        <For
+                          each={showAllSongs() ? data().topTracks : data().topTracks.slice(0, 6)}
+                        >
                           {(track) => <TrackRow track={track} queue={data().topTracks} />}
                         </For>
                       </div>
@@ -274,7 +292,11 @@ export default function ArtistPage() {
                   </p>
                 </Show>
                 <Show when={data().description || socialLinks().length}>
-                  <section id="pc-artist-about" tabIndex={-1} class="pc-artist-section pc-artist-about">
+                  <section
+                    id="pc-artist-about"
+                    tabIndex={-1}
+                    class="pc-artist-section pc-artist-about"
+                  >
                     <h2>About</h2>
                     <Show when={data().description}>
                       <p classList={{ 'line-clamp-3': !showFullBio() }}>{data().description}</p>

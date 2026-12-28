@@ -31,48 +31,38 @@
     --dock-right: var(--panel-w);
   }
 }
+/* Independent optical plane: the menus and foreground never inherit its filter. */
 .pc-dock-glass {
-  --tint: rgb(22 19 22 / 72%);
-  --edge: #ffffff24;
-  --light: #ffffff35;
-  box-shadow:
-    inset 0 0 0 1px var(--edge),
-    inset 0 1px 0 var(--light),
-    inset 0 -2px 4px #0002,
-    0 3px 7px #0002,
-    0 14px 34px -10px #0006;
+  background: transparent;
+  color: var(--vy-ink);
 }
-html[data-vy-theme='light'] .pc-dock-glass {
-  --tint: rgb(248 248 252 / 71%);
-  --edge: #ffffff80;
-  --light: #ffffffef;
-}
-.pc-dock-glass::before {
+.pc-dock-glass::before,
+.pc-dock-glass::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
   z-index: -1;
-  background:
-    radial-gradient(ellipse 160px 46px at var(--shine-x, 24%) 0, #ffffff10, transparent),
-    linear-gradient(172deg, #ffffff0b, transparent 50%), var(--tint);
-  backdrop-filter: blur(22px) saturate(150%) var(--refraction, brightness(1));
 }
-html:not([data-opaque]) .pc-dock-glass::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  padding: 1px;
-  border-radius: inherit;
-  background: linear-gradient(112deg, #ffffff45, transparent 13% 82%, #ffffff30),
-    radial-gradient(ellipse 155px 48px at var(--shine-x, 34%) 0, #ffffff60, transparent);
-  mask: linear-gradient(white 0 0) content-box, linear-gradient(white 0 0);
-  mask-composite: exclude;
+.pc-dock-glass::before {
+  background: var(--opt-dock-tint);
+  backdrop-filter: blur(15px) saturate(125%) var(--optical-filter, brightness(1));
+  box-shadow:
+    0 12px 28px -12px #0006,
+    0 3px 9px #0002;
 }
-html[data-opaque] .pc-dock-glass::before {
-  display: none;
+.pc-dock-glass::after {
+  box-shadow:
+    inset 0 0 0 1px var(--opt-rim),
+    inset 0 1px 1px var(--opt-glint),
+    inset 0 -1px 1px var(--opt-depth),
+    inset 1px 0 1px #ffffff0c;
+  background: var(
+    --optical-shine,
+    linear-gradient(168deg, #ffffff19, transparent 25% 78%, #00000010)
+  );
+  background-size: 100% 100%;
 }
 .pc-dock :is(.pc-icon, .pc-transport button) {
   transition:
@@ -155,7 +145,7 @@ html[data-opaque] .pc-dock-glass::before {
   aspect-ratio: 1;
 }
 .pc-dock-options {
-  opacity: 0;
+  opacity: 1;
   transition: opacity 160ms;
 }
 .pc-dock-credit:hover .pc-dock-options,
@@ -174,7 +164,7 @@ html[data-opaque] .pc-dock-glass::before {
   bottom: -2px;
   inset-inline: 0;
 }
-.pc-dock-media .pc-seek > div {
+.pc-dock-media .pc-seek > .pc-seek-times {
   display: none;
 }
 .pc-dock-media .pc-seek input {

@@ -44,34 +44,36 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
       }
       void main(){
         vec2 q = vec2(uv.x, 1.0 - uv.y);
-        // Offset the interior in two independent directions. The smooth
-        // envelope keeps the boundary fixed even as highlights drift apart.
-        vec2 swing = vec2(sin(phase*.83), cos(phase*1.07));
-        vec2 bend = vec2(sin(5.4*q.y+phase), cos(5.1*q.x-phase*.72));
-        vec2 flow = .37*bend + .21*swing;
-        flow += .25*vec2(cos(5.*q.x-2.6*q.y-phase*.91), sin(4.2*q.y+2.*q.x+phase*.73));
-        vec2 p = .012 + .976*(q + flow*q*(1.-q));
-        vec2 reflected = .5 + .49*sin((p-vec2(.30,.5))*vec2(4.1,2.7)+.3*swing);
-        vec3 c = mix(sampleCover(p), sampleCover(reflected), .085 + stage*.31);
-        float luma = dot(c,vec3(.2126,.7152,.0722));
-        vec3 vivid = mix(vec3(luma),c,1.23);
-        float highlight = smoothstep(.25,.95,luma);
-        float reading = smoothstep(.38,.79,q.x);
-        float gain = mix(.51 - .19*highlight, .84 - .15*reading - .23*highlight*reading, stage);
-        vec3 dark = vec3(.039,.033,.049) + max(vivid,vec3(0.))*gain;
-        vec3 pale = mix(vec3(.985,.984,1.), vivid, .24 + stage*.07);
-        vec3 color = mix(dark,pale,light);
-        // Stable sub-level rounding suppresses contour lines without animated grain.
-        float threshold = fract(52.982 * fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-        gl_FragColor = vec4(color + (threshold - .5) / 255., 1.);
+        vec2 wave = vec2(sin(q.y*4.0+phase),cos(q.x*3.7-phase*.6));
+        vec2 p = clamp(q + wave*.18*q*(1.-q), .004, .996);
+        // A broad independent oblique reflection breaks up hard alignment of colour pools
+        // without introducing colours or repeating the artwork itself.
+        vec2 d=p-.5;
+        vec2 reflected=clamp(vec2(.86*d.x-.50*d.y,.50*d.x+.86*d.y)+.5,.004,.996);
+        vec3 c=mix(sampleCover(p),sampleCover(reflected),.29);
+        float luma=dot(c,vec3(.2126,.7152,.0722));
+        vec3 vivid=mix(vec3(luma),c,1.06);
+        float read=smoothstep(.36,.94,q.x);
+        float bright=smoothstep(.36,.90,luma);
+        float exposure=mix(.79,.93,stage)-.19*bright-stage*.18*read*bright;
+        vec3 dark=vec3(.015)+max(vivid,vec3(0.))*exposure;
+        vec3 pale=mix(vec3(.97),vivid,.31+stage*.06);
+        vec3 color=mix(dark,pale,light);
+        // Stable four-level ordered rounding, far below a visible noise layer.
+        float a=mod(floor(gl_FragCoord.x),2.);
+        float b=mod(floor(gl_FragCoord.y),2.);
+        float threshold=(2.*a+b+.5)/4.-.5;
+        gl_FragColor=vec4(color+threshold/255.,1.);
       }`,
     );
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error('Ambient renderer unavailable');
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+      throw Error('Ambient renderer unavailable');
   } catch {
     gl.deleteProgram(program);
     return null;
   }
+  gl.disable(gl.DITHER);
   gl.useProgram(program);
   const buffer = gl.createBuffer()!;
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -108,7 +110,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   function upload(slot: number, pixels: Float32Array) {
     gl!.activeTexture(gl!.TEXTURE0 + slot);
     gl!.bindTexture(gl!.TEXTURE_2D, textures[slot]);
-    const size = floatFiltering ? FIELD_SIZE : 256;
+    const size = floatFiltering ? FIELD_SIZE : 512;
     gl!.texImage2D(
       gl!.TEXTURE_2D,
       0,
@@ -122,6 +124,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     );
   }
   let sizeDirty = true;
+  let driftUntil = 0;
   function resizeSurface() {
     const { clientWidth, clientHeight } = canvas;
     // Preserve edge quality at desktop widths while bounding the fill rate on 4K monitors.
@@ -142,7 +145,8 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
     frame = 0;
     if (!enabled || gl!.isContextLost() || !current) return;
     if (sizeDirty || !last || now - last >= (stage || now - started < 850 ? 31 : 75) || !active) {
-      if (active && last) clock += Math.min(110, now - last) / (stage ? 4750 : 6900);
+      if (active && last && now < driftUntil)
+        clock += Math.min(110, now - last) / (stage ? 9000 : 14500);
       last = now;
       if (sizeDirty) resizeSurface();
       const t = still ? 1 : Math.max(0, Math.min(1, (now - started) / 850));
@@ -150,7 +154,8 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
       gl!.uniform1f(uniforms.blend, t * t * (3 - 2 * t));
       gl!.drawArrays(gl!.TRIANGLES, 0, 3);
     }
-    if (active || (!still && now - started < 850)) frame = requestAnimationFrame(draw);
+    if (!still && ((active && now < driftUntil) || now - started < 850))
+      frame = requestAnimationFrame(draw);
   }
   function wake() {
     if (!frame && enabled) {
@@ -160,6 +165,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
   }
   return {
     setScene(fullscreen: boolean, light: boolean) {
+      if (fullscreen !== stage) driftUntil = performance.now() + 2800;
       stage = fullscreen;
       gl!.uniform1f(uniforms.stage, Number(stage));
       gl!.uniform1f(uniforms.light, Number(light));
@@ -175,6 +181,7 @@ export function createAmbientRenderer(canvas: HTMLCanvasElement) {
       upload(1, previous);
       upload(0, pixels);
       started = prior ? performance.now() : performance.now() - 850;
+      driftUntil = performance.now() + 4400;
       wake();
     },
     setActive(value: boolean, reduce: boolean, visible: boolean) {

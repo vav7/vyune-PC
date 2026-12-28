@@ -22,125 +22,108 @@ function diffuse(src: Float32Array, dst: Float32Array, radius: number, stride: n
   }
 }
 
-// An empty queue has its own low-light palette.
+// A quiet neutral scene when no artwork is available. All pages use the same pipeline.
 export function idleField(): Float32Array {
   const field = new Float32Array(N * N * 4);
-  for (let y = 0; y < N; y++) {
+  for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
       const u = x / (N - 1),
         v = y / (N - 1);
-      const blue = Math.exp(-9 * ((u - 0.18) ** 2 + (v - 0.34) ** 2));
-      const violet = Math.exp(-10 * ((u - 0.74) ** 2 + (v - 0.12) ** 2));
-      const rose = Math.exp(-8 * ((u - 0.55) ** 2 + (v - 0.96) ** 2));
+      const cool = Math.exp(-6 * ((u - 0.18) ** 2 + (v - 0.32) ** 2));
+      const silver = Math.exp(-7 * ((u - 0.82) ** 2 + (v - 0.74) ** 2));
+      const warm = Math.exp(-8 * ((u - 0.2) ** 2 + (v - 0.94) ** 2));
       field.set(
         [
-          0.075 + 0.09 * blue + 0.24 * violet + 0.48 * rose,
-          0.072 + 0.32 * blue + 0.12 * violet + 0.055 * rose,
-          0.13 + 0.51 * blue + 0.45 * violet + 0.18 * rose,
+          0.065 + 0.12 * cool + 0.25 * silver + 0.15 * warm,
+          0.067 + 0.22 * cool + 0.29 * silver + 0.1 * warm,
+          0.078 + 0.29 * cool + 0.3 * silver + 0.09 * warm,
           1,
         ],
         (y * N + x) * 4,
       );
     }
-  }
   return field;
 }
+const decode = (x: number) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+const encode = (x: number) =>
+  x <= 0.0031308 ? 12.92 * x : 1.055 * Math.max(0, x) ** (1 / 2.4) - 0.055;
 
-// Collect distinct chromatic regions before diffusion can average small marks
-// into the surrounding ink. Each hue retains a weighted position on the sleeve.
-function coverAccents(data: Uint8ClampedArray) {
-  const bins = Array.from({ length: 16 }, () => ({ mass: 0, x: 0, y: 0, rgb: [0, 0, 0] }));
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i] / 255,
-      g = data[i + 1] / 255,
-      b = data[i + 2] / 255;
-    const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-    if (chroma < 0.095) continue;
-    const angle = Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b);
-    const bin = bins[(Math.round((angle * 8) / Math.PI) + 16) % 16];
-    const mass = (chroma * chroma * data[i + 3]) / 255;
-    bin.mass += mass;
-    bin.x += (mass * ((i / 4) % N)) / (N - 1);
-    bin.y += (mass * Math.floor(i / (4 * N))) / (N - 1);
-    for (let c = 0; c < 3; c++) bin.rgb[c] += (mass * data[i + c]) / 255;
-  }
-  const peaks: number[] = [];
-  for (const k of bins.map((_, i) => i).sort((a, b) => bins[b].mass - bins[a].mass)) {
-    if (bins[k].mass < 1 || peaks.length === 6) break;
-    if (peaks.every((j) => Math.abs(j - k) > 1 && Math.abs(j - k) < 15)) peaks.push(k);
-  }
-  return peaks.map((k) => {
-    const { mass, x, y, rgb } = bins[k];
-    // Separate neighboring hues without moving an accent to the opposite edge.
-    const u = clamp(x / mass + 0.12 * Math.sin(k * 2.4), 0.1, 0.9);
-    const v = clamp(y / mass + 0.13 * Math.cos(k * 2.4), 0.12, 0.88);
-    return { u, v, rgb: rgb.map((c) => c / mass), strength: Math.min(0.86, 0.21 * Math.log1p(mass)) };
-  });
-}
-
-// Keep the entire scene in floating point until the display or PNG conversion.
 export function spatialField(data: Uint8ClampedArray): Float32Array {
-  const field = new Float32Array(N * N * 4);
-  const scratch = new Float32Array(field.length);
-  const accents = coverAccents(data);
-  for (let i = 0; i < data.length && i < field.length; i += 4) {
+  const detail = new Float32Array(N * N * 4);
+  const scratch = new Float32Array(detail.length);
+  // Average in linear light; the sleeve's actual area and brightness determine the result.
+  // Only a modest local chroma preference prevents a small accent disappearing in the blur.
+  for (let i = 0; i < data.length && i < detail.length; i += 4) {
     const r = data[i] / 255,
       g = data[i + 1] / 255,
       b = data[i + 2] / 255;
     const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-    const weight = (data[i + 3] / 255) * (1 + 7 * chroma * chroma);
-    field[i] = r * weight;
-    field[i + 1] = g * weight;
-    field[i + 2] = b * weight;
-    field[i + 3] = weight;
+    const w = (data[i + 3] / 255) * (1 + 0.3 * chroma);
+    detail.set([decode(r) * w, decode(g) * w, decode(b) * w, w], i);
   }
-
-  // A broad Gaussian approximation leaves only large pools of light.
-  for (const radius of [5, 6, 7, 6]) {
-    diffuse(field, scratch, radius, 4);
-    diffuse(scratch, field, radius, 4 * N);
+  for (const radius of [3, 4, 5]) {
+    diffuse(detail, scratch, radius, 4);
+    diffuse(scratch, detail, radius, N * 4);
   }
-  for (let y = 0; y < N; y++) {
-    const v = y / (N - 1);
+  const broad = detail.slice();
+  for (const radius of [9, 12]) {
+    diffuse(broad, scratch, radius, 4);
+    diffuse(scratch, broad, radius, N * 4);
+  }
+  const field = new Float32Array(detail.length);
+  for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
-      const u = x / (N - 1);
-      const i = (y * N + x) * 4;
-      const weight = Math.max(0.001, field[i + 3]);
-      let total = 1;
-      for (let c = 0; c < 3; c++) field[i + c] /= weight;
-      for (const accent of accents) {
-        const d = (u - accent.u) ** 2 + 0.85 * (v - accent.v) ** 2;
-        const influence = accent.strength * Math.exp(-13 * d);
-        total += influence;
-        for (let c = 0; c < 3; c++) field[i + c] += accent.rgb[c] * influence;
-      }
-      for (let c = 0; c < 3; c++) field[i + c] /= total;
-      const r = field[i],
-        g = field[i + 1],
-        b = field[i + 2];
-      const luminance = 0.213 * r + 0.715 * g + 0.072 * b;
-      const chroma = Math.max(r, g, b) - Math.min(r, g, b);
-      // Preserve the cover's light/dark range. A dimmer saddle separates two
-      // pools of reflected color without adding black over the entire scene.
-      const key = Math.exp(-6 * ((u - 0.16) ** 2 + (v - 0.17) ** 2));
-      const bounce = Math.exp(-7 * ((u - 0.78) ** 2 + (v - 0.82) ** 2));
-      const exposure = 0.67 + 0.44 * key + 0.41 * bounce;
-      const brightness = 0.028 + exposure * (0.78 * luminance + 0.16 * Math.sqrt(luminance));
-      const saturation = exposure * (1.12 + 1.28 / (1 + 3 * chroma));
+      const i = (y * N + x) * 4,
+        u = x / (N - 1),
+        v = y / (N - 1);
+      const local = Math.max(0.001, detail[i + 3]),
+        wide = Math.max(0.001, broad[i + 3]);
+      const rgb = [0, 1, 2].map((c) =>
+        encode((0.76 * detail[i + c]) / local + (0.24 * broad[i + c]) / wide),
+      );
+      const luma = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+      const top = Math.exp(-5 * ((u - 0.23) ** 2 + (v - 0.18) ** 2));
+      const low = Math.exp(-6 * ((u - 0.82) ** 2 + (v - 0.79) ** 2));
+      const exposure = 0.72 + 0.18 * top + 0.19 * low;
+      const mid = 0.025 + exposure * (0.9 * luma + 0.1 * Math.sqrt(Math.max(0, luma)));
       for (let c = 0; c < 3; c++) {
-        const channel = brightness + saturation * (field[i + c] - luminance);
-        // A soft shoulder avoids clipped flat color patches on vivid covers.
+        const value = mid + (rgb[c] - luma) * (1.02 + 0.12 * top + 0.1 * low);
         field[i + c] =
-          channel > 0.82
-            ? 1 - 0.18 * Math.exp((0.82 - channel) / 0.18)
-            : channel < 0.065
-              ? 0.065 * Math.exp((channel - 0.065) / 0.065)
-              : channel;
+          value > 0.88
+            ? 1 - 0.12 * Math.exp((0.88 - value) / 0.12)
+            : value < 0.035
+              ? 0.035 * Math.exp((value - 0.035) / 0.035)
+              : value;
       }
       field[i + 3] = 1;
     }
-  }
   return field;
+}
+
+// An ordered sub-code-value threshold is used only at the final 8-bit boundary.
+// It is spatially stable, not random grain, animated noise, or a scratch overlay.
+const ORDER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export function finalQuantize(value: number, x: number, y: number) {
+  return clamp(Math.floor(255 * value + (ORDER[(y % 4) * 4 + (x % 4)] + 0.5) / 16), 0, 255);
+}
+
+// Lightly tinted track colours come from separate parts of the same spatial field.
+export function artworkRail(field: Float32Array, light: boolean) {
+  const stops = [
+    [0.14, 0.68],
+    [0.51, 0.25],
+    [0.86, 0.74],
+  ].map(([u, v]) => {
+    const i = (Math.round(v * (N - 1)) * N + Math.round(u * (N - 1))) * 4;
+    const mix = light ? 0.42 : 0.69,
+      target = light ? 0.12 : 0.96;
+    return (
+      'rgb(' +
+      [0, 1, 2].map((c) => Math.round(255 * (field[i + c] * (1 - mix) + target * mix))).join(' ') +
+      ')'
+    );
+  });
+  return 'linear-gradient(90deg, ' + stops.join(', ') + ')';
 }
 
 // The static surface shares the stage color field. Interpolate before the single
@@ -161,7 +144,7 @@ export function rasterizeField(field: Float32Array, size: number) {
           bottom = top + N * 4;
         const a = field[top] + u * (field[top + 4] - field[top]);
         const b = field[bottom] + u * (field[bottom + 4] - field[bottom]);
-        rgba[dest + c] = 255 * (a + v * (b - a));
+        rgba[dest + c] = finalQuantize(a + v * (b - a), x, y);
       }
       rgba[dest + 3] = 255;
     }
@@ -177,7 +160,8 @@ export function paletteOf(data: Uint8ClampedArray) {
   for (let i = 0; i < data.length; i += 4) {
     const a = data[i + 3] / 255,
       chroma =
-        (Math.max(data[i], data[i + 1], data[i + 2]) - Math.min(data[i], data[i + 1], data[i + 2])) /
+        (Math.max(data[i], data[i + 1], data[i + 2]) -
+          Math.min(data[i], data[i + 1], data[i + 2])) /
         255;
     const weight = a * (0.25 + chroma * chroma);
     r += data[i] * weight;

@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show, onCleanup, onMount }
 import { useLocation } from '@solidjs/router';
 import { libraryStore } from '@/store/library';
 import { createAmbientRenderer } from '@/lib/ambientRenderer';
+import { artworkRail } from '@/lib/mesh';
 import { MotionArtwork } from './MotionArtwork';
 import { dusk, useArtworkField } from '@/lib/color';
 import { appearance } from '@/store/appearance';
@@ -24,6 +25,8 @@ export function AppBackground() {
       case '/':
       case '/search':
         return playing || appearance.fallbackArt();
+      case '/browse':
+        return playing;
       default:
         return playing;
     }
@@ -33,6 +36,13 @@ export function AppBackground() {
   // Artwork CDNs can allow display while denying canvas reads. Keep the cover visible
   // through a bounded, display-only blur in that case.
   const displayOnly = () => measured() === dusk && !artistScene() && !appearance.opaque() && src();
+  createEffect(() => {
+    document.documentElement.style.setProperty(
+      '--artwork-rail',
+      artworkRail(field().pixels, appearance.light()),
+    );
+  });
+  onCleanup(() => document.documentElement.style.removeProperty('--artwork-rail'));
   const artistTexture = createMemo(() => {
     const value = field();
     return value?.source === artistScene() && value.texture ? value.texture : '';
@@ -129,7 +139,11 @@ export function AppBackground() {
       }
       data-artist={!!artistScene()}
       data-artist-moving={
-        visible() && !!artistScene() && !appearance.still() && !systemStill() && !appearance.opaque()
+        visible() &&
+        !!artistScene() &&
+        !appearance.still() &&
+        !systemStill() &&
+        !appearance.opaque()
       }
       data-release={!!releaseScene()}
       data-has-art={!!src()}
@@ -137,7 +151,10 @@ export function AppBackground() {
     >
       <For each={layers()}>
         {(texture, i) => (
-          <div class="vy-mesh-field" data-enter={layers().length > 1 && i() === layers().length - 1}>
+          <div
+            class="vy-mesh-field"
+            data-enter={layers().length > 1 && i() === layers().length - 1}
+          >
             <div class="vy-mesh-texture" style={{ 'background-image': texture }} />
           </div>
         )}
@@ -146,11 +163,19 @@ export function AppBackground() {
         {(source) => (
           <div class="pc-artist-atmosphere" data-texture-ready={!!artistTexture()}>
             <Show when={!artistTexture()}>
-              <img class="pc-artist-mesh-fallback" alt="" src={source} referrerPolicy="no-referrer" />
+              <img
+                class="pc-artist-mesh-fallback"
+                alt=""
+                src={source}
+                referrerPolicy="no-referrer"
+              />
             </Show>
             <Show when={artistTexture()}>
               {(texture) => (
-                <div class="pc-artist-mesh" style={{ 'background-image': 'url("' + texture() + '")' }} />
+                <div
+                  class="pc-artist-mesh"
+                  style={{ 'background-image': 'url("' + texture() + '")' }}
+                />
               )}
             </Show>
             <div class="pc-artist-mesh-contrast" />
@@ -185,7 +210,9 @@ export function AppBackground() {
         />
       </Show>
       <Show when={artistScene()}>
-        {(source) => <img class="pc-artist-plane" src={source()} alt="" referrerPolicy="no-referrer" />}
+        {(source) => (
+          <img class="pc-artist-plane" src={source()} alt="" referrerPolicy="no-referrer" />
+        )}
       </Show>
       <Show when={!!artistScene() && appearance.artistMotion()} keyed>
         {(motion) => (
@@ -243,5 +270,7 @@ function AmbientSurface(props: {
   createEffect(() => renderer()?.setScene(props.stage, props.light));
   createEffect(() => renderer()?.setPixels(props.pixels));
   createEffect(() => renderer()?.setActive(props.active, props.still, props.visible));
-  return <canvas ref={canvas} class="pc-ambient-gpu" data-renderer={renderer() ? 'gpu' : 'fallback'} />;
+  return (
+    <canvas ref={canvas} class="pc-ambient-gpu" data-renderer={renderer() ? 'gpu' : 'fallback'} />
+  );
 }

@@ -24,8 +24,8 @@ export function MediaCard(props: { item: MediaCardType; width?: number }) {
       style={{ '--card-width': `${w()}px` }}
     >
       <div
-        class="relative overflow-hidden shadow-[0_6px_20px_-6px_rgba(0,0,0,0.65)]"
-        style={{ 'border-radius': props.item.kind === 'artist' ? '9999px' : '8px' }}
+        class="relative overflow-hidden"
+        style={{ 'border-radius': props.item.kind === 'artist' ? '9999px' : '10px' }}
       >
         <Artwork
           src={props.item.thumb}
@@ -39,10 +39,10 @@ export function MediaCard(props: { item: MediaCardType; width?: number }) {
         />
       </div>
       <div class="flex min-w-0 flex-col px-0.5">
-        <span class="truncate text-[13px] font-semibold tracking-[-0.01em] text-white/92">
+        <span class="truncate text-[13px] font-semibold tracking-[-0.01em] text-[var(--vy-ink)]">
           {props.item.title}
         </span>
-        <span class="truncate text-[11.5px] text-white/55">{props.item.subtitle}</span>
+        <span class="truncate text-[12px] text-[var(--vy-soft)]">{props.item.subtitle}</span>
       </div>
     </A>
   );

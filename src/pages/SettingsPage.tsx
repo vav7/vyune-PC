@@ -1,5 +1,5 @@
+import { GlassSwitch } from '@/components/GlassSwitch';
 import { createSignal, onMount } from 'solid-js';
-import { Database, Trash2 } from 'lucide-solid';
 import { api } from '@/lib/api';
 import { clearSwr } from '@/lib/swr';
 import { libraryStore } from '@/store/library';
@@ -60,134 +60,124 @@ export default function SettingsPage() {
   };
 
   return (
-    <div class="flex max-w-[760px] flex-col gap-7 px-6 pt-3 pb-32">
-      <div>
-        <h1 class="text-[28px] font-bold tracking-[-0.03em] text-white">Settings</h1>
-        <p class="text-[13.5px] text-white/55">Playback source priority, cache, and storage</p>
-      </div>
-
-      {/* Audio Priority */}
-      <section class="flex flex-col gap-3 rounded-[16px] border border-white/10 bg-white/[0.04] p-5">
-        <h2 class="text-[16px] font-semibold text-white">Audio Playback</h2>
-        <p class="text-[13px] leading-relaxed text-white/65">
-          Plays the exact <strong class="text-white/90">YouTube Music (InnerTube)</strong> recording
-          first so you never get a mismatched song. JioSaavn acts strictly as a secondary fallback and
-          only plays when title, artist, and duration all pass strict verification.
-        </p>
+    <div class="pc-catalog pc-settings-detail max-w-[900px]">
+      <h1>Settings</h1>
+      <section>
+        <h2>Playback</h2>
+        <div class="pc-setting-group">
+          <div class="pc-setting-detail-row">
+            <div>
+              <strong>Audio source</strong>
+              <small>
+                Prioritizes YouTube Music. JioSaavn is used only if the recording matches.
+              </small>
+            </div>
+            <span class="pc-setting-value">Automatic</span>
+          </div>
+        </div>
       </section>
-
-      <section class="pc-settings-section">
+      <section>
         <h2>Lyrics sources</h2>
-        <label class="pc-lyrics-service-label" for="lyrics-service">
-          VyuneHD lyrics service
-        </label>
-        <div class="pc-service-row">
-          <input
-            id="lyrics-service"
-            type="url"
-            value={lyricsOrigin()}
-            placeholder="https://your-vyune-server.example"
-            onInput={(e) => setLyricsOrigin(e.currentTarget.value)}
-          />
-          <button
-            class="vy-btn"
-            onClick={() => {
-              if (playerStore.setLyricsOrigin(lyricsOrigin())) {
-                setLyricsOrigin(playerStore.lyricsOrigin());
-                uiStore.showToast('Lyrics preference saved');
-              } else uiStore.showToast('Enter an HTTPS or local service address');
-            }}
-          >
-            Save
-          </button>
-        </div>
-        {playerStore.localEngine() && !playerStore.lyricsOrigin() && (
-          <label class="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={playerStore.useEngine()}
-              onChange={(e) => playerStore.enableLocalEngine(e.currentTarget.checked)}
-            />
-            Use local lyrics engine
-          </label>
-        )}
-        <p class="pc-release-meta">
-          An optional server takes priority over local lookup. Providers receive song metadata.
-          {playerStore.localEngine() && playerStore.useEngine()
-            ? ' Leave blank to use the installed lyrics engine.'
-            : ' Leave blank for LRCLIB and NetEase.'}
-          <br />
-          <span role="status">
-            {playerStore.lyricsUsingLocalFallback()
-              ? 'Server unavailable. Using the local engine.'
-              : playerStore.lyricsServiceStatus() === 'connected'
-                ? playerStore.lyricsOrigin()
-                  ? 'Service connected'
-                  : 'Local engine connected'
-                : playerStore.lyricsServiceStatus() === 'unavailable'
+        <div class="pc-setting-group">
+          <div class="pc-setting-detail-row flex-col !items-stretch">
+            <label for="lyrics-service" class="font-semibold">
+              VyuneHD lyrics service
+            </label>
+            <div class="pc-service-row">
+              <input
+                id="lyrics-service"
+                type="url"
+                value={lyricsOrigin()}
+                placeholder="https://your-vyune-server.example"
+                onInput={(e) => setLyricsOrigin(e.currentTarget.value)}
+              />
+              <button
+                class="pc-done"
+                onClick={() => {
+                  if (playerStore.setLyricsOrigin(lyricsOrigin())) {
+                    setLyricsOrigin(playerStore.lyricsOrigin());
+                    uiStore.showToast('Lyrics preference saved');
+                  } else uiStore.showToast('Enter an HTTPS or local service address');
+                }}
+              >
+                Save
+              </button>
+            </div>
+            <small>
+              Optional. Providers receive song metadata. Leave blank to use available local sources.
+            </small>
+          </div>
+          {playerStore.localEngine() && !playerStore.lyricsOrigin() && (
+            <label class="pc-setting-detail-row">
+              <strong>Use local lyrics engine</strong>
+              <GlassSwitch
+                label="Use local lyrics engine"
+                checked={playerStore.useEngine()}
+                onChange={playerStore.enableLocalEngine}
+              />
+            </label>
+          )}
+          <div class="pc-setting-detail-row">
+            <strong>Connection</strong>
+            <span class="pc-setting-value" role="status">
+              {playerStore.lyricsUsingLocalFallback()
+                ? 'Using local fallback'
+                : playerStore.lyricsServiceStatus() === 'connected'
                   ? playerStore.lyricsOrigin()
-                    ? 'Service unavailable. Check the address and server.'
-                    : 'Local engine unavailable. Retry the lookup.'
-                  : playerStore.lyricsOrigin()
-                    ? 'Service will be checked on the next track.'
-                    : playerStore.localEngine() && playerStore.useEngine()
-                      ? 'Local engine installed.'
-                      : 'Native sources only.'}
-          </span>
-        </p>
+                    ? 'Service connected'
+                    : 'Local engine connected'
+                  : playerStore.lyricsServiceStatus() === 'unavailable'
+                    ? 'Unavailable'
+                    : playerStore.lyricsOrigin()
+                      ? 'Checks on next track'
+                      : playerStore.localEngine() && playerStore.useEngine()
+                        ? 'Local engine installed'
+                        : 'Native sources only'}
+            </span>
+          </div>
+        </div>
       </section>
-
-      {/* Cache & Storage */}
-      <section class="flex flex-col gap-4 rounded-[16px] border border-white/10 bg-white/[0.04] p-5">
-        <div class="flex items-center gap-2.5">
-          <Database size={17} class="text-white/70" />
-          <h2 class="text-[16px] font-semibold text-white">Cache & Storage</h2>
-        </div>
-
-        <div class="grid grid-cols-3 gap-3">
-          <div class="rounded-[12px] border border-white/8 bg-black/25 p-3.5">
-            <div class="text-[11px] font-medium text-white/45 uppercase">Cached Items</div>
-            <div class="mt-1 text-[20px] font-bold tabular-nums text-white">
-              {stats()?.entries ?? '—'}
-            </div>
+      <section>
+        <h2>Cache and history</h2>
+        <div class="pc-setting-group">
+          <div class="pc-setting-detail-row">
+            <strong>Cached items</strong>
+            <span class="pc-setting-value tabular-nums">{stats()?.entries ?? '—'}</span>
           </div>
-          <div class="rounded-[12px] border border-white/8 bg-black/25 p-3.5">
-            <div class="text-[11px] font-medium text-white/45 uppercase">Database Size</div>
-            <div class="mt-1 text-[20px] font-bold tabular-nums text-white">
+          <div class="pc-setting-detail-row">
+            <strong>Storage used</strong>
+            <span class="pc-setting-value tabular-nums">
               {stats() ? formatBytes(stats()!.dbBytes) : '—'}
-            </div>
+            </span>
           </div>
-          <div class="rounded-[12px] border border-white/8 bg-black/25 p-3.5">
-            <div class="text-[11px] font-medium text-white/45 uppercase">Stream Cache</div>
-            <div class="mt-1 text-[20px] font-bold tabular-nums text-white">
-              {stats()?.streamEntries ?? '—'}
+          <div class="pc-setting-detail-row">
+            <strong>Stream cache</strong>
+            <span class="pc-setting-value tabular-nums">{stats()?.streamEntries ?? '—'}</span>
+          </div>
+          <div class="pc-setting-detail-row">
+            <div>
+              <strong>Clear cache</strong>
+              <small>Favorites are kept.</small>
             </div>
+            <button
+              class="pc-text-action pc-destructive"
+              disabled={busy()}
+              onClick={() => void handleClearCache()}
+            >
+              Clear cache
+            </button>
+          </div>
+          <div class="pc-setting-detail-row">
+            <strong>Listening history</strong>
+            <button
+              class="pc-text-action pc-destructive"
+              disabled={busy()}
+              onClick={() => void handleClearHistory()}
+            >
+              Clear history
+            </button>
           </div>
         </div>
-
-        <div class="flex flex-wrap items-center gap-3 pt-1">
-          <button
-            type="button"
-            disabled={busy()}
-            onClick={() => void handleClearCache()}
-            class="vy-btn vy-btn-primary"
-          >
-            <Trash2 size={15} />
-            Clear Cache
-          </button>
-          <button
-            type="button"
-            disabled={busy()}
-            onClick={() => void handleClearHistory()}
-            class="vy-btn"
-          >
-            Clear History
-          </button>
-        </div>
-        <p class="text-[12px] text-white/45">
-          Clearing cache removes cached search results, artwork/feed metadata, lyrics, and stream URLs.
-          Your Favorites stay untouched.
-        </p>
       </section>
     </div>
   );

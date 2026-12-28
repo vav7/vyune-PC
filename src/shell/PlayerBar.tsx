@@ -4,15 +4,19 @@ import { createSignal, For, Show } from 'solid-js';
 import { Artwork } from '@/components/Artwork';
 import { playerStore as p } from '@/store/player';
 import { uiStore } from '@/store/ui';
-import { Favorite, TrackMenu, Transport, VolumeControl, Scrubber } from '@/components/PlayerControls';
-import { GlassLens } from '@/components/GlassLens';
-import '@/styles/dock.css';
+import {
+  Favorite,
+  TrackMenu,
+  Transport,
+  VolumeControl,
+  Scrubber,
+} from '@/components/PlayerControls';
+import { opticalGlass } from '@/lib/opticalGlass';
 import { List, LyricsSymbol, Volume2, VolumeX, VyuneMark } from '@/components/symbols/SfIcons';
 export function PlayerBar() {
   const [volumeOpen, setVolumeOpen] = createSignal(false);
   return (
-    <footer class="pc-dock pc-dock-glass" aria-label="Audio player">
-      <GlassLens capsule />
+    <footer use:opticalGlass="dock" class="pc-dock pc-dock-glass" aria-label="Audio player">
       <Transport compact />
       <Show
         when={p.current()}
@@ -102,8 +106,7 @@ export function PlayerBar() {
             </Show>
           </button>
           <Show when={volumeOpen()}>
-            <div class="pc-volume-pop pc-reading-glass">
-              <GlassLens />
+            <div use:opticalGlass="reading" class="pc-volume-pop pc-reading-glass">
               <VolumeControl />
             </div>
           </Show>

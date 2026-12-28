@@ -1,5 +1,5 @@
-import { GlassLens } from '@/components/GlassLens';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { opticalGlass } from '@/lib/opticalGlass';
+import { createEffect, createSignal, Show, type JSX } from 'solid-js';
 import { playerStore as p } from '@/store/player';
 import { formatTime, formatRemaining } from '@/lib/format';
 import {
@@ -23,30 +23,63 @@ import { uiStore } from '@/store/ui';
 export function Transport(props: { compact?: boolean }) {
   return (
     <div class={props.compact ? 'pc-transport pc-transport-compact' : 'pc-transport'}>
-      <button aria-label="Shuffle" aria-pressed={p.shuffle()} onClick={() => p.toggleShuffle()}>
-        <Shuffle size={19} />
-      </button>
+      <Show when={props.compact}>
+        <ShuffleControl />
+      </Show>
       <button aria-label="Previous" disabled={!p.current()} onClick={() => void p.prev()}>
         <TransportSymbol name="previous" />
       </button>
       <button
-        class={props.compact ? 'pc-play' : 'pc-play pc-control-glass'}
+        class="pc-play"
         aria-label={p.playing() || p.loading() ? 'Pause' : 'Play'}
         disabled={!p.current()}
         onClick={() => void p.toggle()}
       >
-        <Show when={p.loading()} fallback={<TransportSymbol name={p.playing() ? 'pause' : 'play'} />}>
+        <Show
+          when={p.loading()}
+          fallback={<TransportSymbol name={p.playing() ? 'pause' : 'play'} />}
+        >
           <span class="pc-spinner" />
         </Show>
       </button>
       <button aria-label="Next" disabled={!p.current()} onClick={() => void p.next(false)}>
         <TransportSymbol name="next" />
       </button>
-      <button aria-label="Repeat" aria-pressed={p.repeat() !== 0} onClick={() => p.cycleRepeat()}>
-        <Show when={p.repeat() === 2} fallback={<Repeat size={19} />}>
-          <Repeat1 size={19} />
-        </Show>
-      </button>
+      <Show when={props.compact}>
+        <RepeatControl />
+      </Show>
+    </div>
+  );
+}
+export function ShuffleControl() {
+  return (
+    <button aria-label="Shuffle" aria-pressed={p.shuffle()} onClick={() => p.toggleShuffle()}>
+      <Shuffle size={21} />
+    </button>
+  );
+}
+export function RepeatControl() {
+  return (
+    <button aria-label="Repeat" aria-pressed={p.repeat() !== 0} onClick={() => p.cycleRepeat()}>
+      <Show when={p.repeat() === 2} fallback={<Repeat size={21} />}>
+        <Repeat1 size={21} />
+      </Show>
+    </button>
+  );
+}
+function GlassRange(props: { progress: number; children: JSX.Element; visible?: boolean }) {
+  const percent = () => Math.max(0, Math.min(1, props.progress || 0));
+  return (
+    <div
+      class="pc-range-field relative min-w-0 w-full"
+      data-thumb-visible={!!props.visible}
+      style={{
+        '--range-fill': percent() * 100 + '%',
+        '--thumb-offset': (0.5 - percent()) * 16 + 'px',
+      }}
+    >
+      {props.children}
+      <span use:opticalGlass="thumb" aria-hidden="true" class="pc-range-lens" />
     </div>
   );
 }
@@ -77,25 +110,26 @@ export function Scrubber() {
     duration = () => p.durationSec() || 0;
   return (
     <div class="pc-seek">
-      <input
-        type="range"
-        aria-label="Seek position"
-        aria-valuetext={formatTime(pos()) + ' of ' + formatTime(duration())}
-        onPointerCancel={() => setDrag(null)}
-        min={0}
-        max={duration() || 1}
-        step=".1"
-        value={pos()}
-        disabled={!p.current() || !duration()}
-        style={{ '--range-fill': `${Math.min(100, (pos() / Math.max(1, duration())) * 100)}%` }}
-        onInput={(e) => setDrag(Number(e.currentTarget.value))}
-        onChange={(e) => {
-          const v = Number(e.currentTarget.value);
-          setDrag(null);
-          void p.seek(v);
-        }}
-      />
-      <div>
+      <GlassRange progress={pos() / Math.max(1, duration())}>
+        <input
+          type="range"
+          aria-label="Seek position"
+          aria-valuetext={formatTime(pos()) + ' of ' + formatTime(duration())}
+          onPointerCancel={() => setDrag(null)}
+          min={0}
+          max={duration() || 1}
+          step=".1"
+          value={pos()}
+          disabled={!p.current() || !duration()}
+          onInput={(e) => setDrag(Number(e.currentTarget.value))}
+          onChange={(e) => {
+            const v = Number(e.currentTarget.value);
+            setDrag(null);
+            void p.seek(v);
+          }}
+        />
+      </GlassRange>
+      <div class="pc-seek-times">
         <span>{formatTime(pos())}</span>
         <span>{formatRemaining(pos(), duration())}</span>
       </div>
@@ -110,17 +144,18 @@ export function VolumeControl() {
           <VolumeX size={19} />
         </Show>
       </button>
-      <input
-        type="range"
-        min="0"
-        max="1"
-        step=".01"
-        aria-label="Volume"
-        aria-valuetext={Math.round(p.volume() * 100) + '%'}
-        value={p.volume()}
-        style={{ '--range-fill': `${p.volume() * 100}%` }}
-        onInput={(e) => void p.setVolume(Number(e.currentTarget.value))}
-      />
+      <GlassRange progress={p.volume()} visible>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step=".01"
+          aria-label="Volume"
+          aria-valuetext={Math.round(p.volume() * 100) + '%'}
+          value={p.volume()}
+          onInput={(e) => void p.setVolume(Number(e.currentTarget.value))}
+        />
+      </GlassRange>
       <Volume2 size={19} />
     </div>
   );
@@ -148,6 +183,7 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
       <button
         aria-label="More options"
         aria-expanded={open()}
+        use:opticalGlass="control"
         class="pc-icon pc-control-glass"
         disabled={!p.current()}
         onClick={() => setOpen(!open())}
@@ -155,8 +191,12 @@ export function TrackMenu(props: { class?: string; onQueue?: () => void }) {
         <Ellipsis size={22} />
       </button>
       <Show when={open()}>
-        <div class="pc-track-menu pc-reading-glass" role="group" aria-label="Track actions">
-          <GlassLens />
+        <div
+          use:opticalGlass="reading"
+          class="pc-track-menu pc-reading-glass"
+          role="group"
+          aria-label="Track actions"
+        >
           <button
             onClick={() => {
               const t = p.current();

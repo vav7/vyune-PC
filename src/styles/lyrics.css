@@ -10,8 +10,8 @@
   height: 100%;
   overflow: hidden;
   font-family:
-    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', Inter, 'Segoe UI', system-ui,
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter Variable', Inter, 'Segoe UI',
+    system-ui, sans-serif;
 }
 .pc-lyrics-root[data-large='true'] {
   --vy-size: clamp(32px, 3.4vw, 68px);
@@ -59,10 +59,10 @@
   --am-lyrics-progression-feather: 30px;
   --am-lyrics-glow-radius: 3.5px;
   --am-lyrics-character-rise-peak: -1px;
-  --am-lyrics-blur-past: 3px;
-  --am-lyrics-blur-future-1: 1.65px;
-  --am-lyrics-blur-future-2: 2.6px;
-  --am-lyrics-blur-future-3: 3.4px;
+  --am-lyrics-blur-past: 1.6px;
+  --am-lyrics-blur-future-1: 0.65px;
+  --am-lyrics-blur-future-2: 1.35px;
+  --am-lyrics-blur-future-3: 2.1px;
   --am-lyrics-inactive-scale: 0.98;
   --am-lyrics-deselected-line-opacity: 0.63;
   --lyplus-inactive-text-opacity: 0.56;

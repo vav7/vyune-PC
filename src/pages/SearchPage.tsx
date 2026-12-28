@@ -1,6 +1,15 @@
-import { GlassLens } from '@/components/GlassLens';
+import { opticalGlass } from '@/lib/opticalGlass';
 import { ShelfRail } from '@/components/ShelfRail';
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, on, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  on,
+  Show,
+} from 'solid-js';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Search, X } from '@/components/symbols/SfIcons';
 import { Artwork } from '@/components/Artwork';
@@ -207,6 +216,7 @@ export default function SearchPage() {
         }}
       >
         <form
+          use:opticalGlass="control"
           class="pc-search-form"
           role="search"
           onSubmit={(e) => {
@@ -245,8 +255,12 @@ export default function SearchPage() {
           </Show>
         </form>
         <Show when={open() && choices().length}>
-          <div id="pc-suggestion-list" role="listbox" class="pc-search-suggestions pc-reading-glass">
-            <GlassLens />
+          <div
+            id="pc-suggestion-list"
+            role="listbox"
+            use:opticalGlass="reading"
+            class="pc-search-suggestions pc-reading-glass"
+          >
             <For each={choices()}>
               {(choice, i) => (
                 <div
@@ -335,7 +349,12 @@ export default function SearchPage() {
                 <Show when={['All', 'Songs'].includes(filter()) && data().tracks.length}>
                   <section class="pc-results-songs">
                     <h2>Songs</h2>
-                    <For each={data().tracks.slice(0, filter() === 'All' && !showAll() ? 5 : undefined)}>
+                    <For
+                      each={data().tracks.slice(
+                        0,
+                        filter() === 'All' && !showAll() ? 5 : undefined,
+                      )}
+                    >
                       {(t) => <TrackRow track={t} queue={data().tracks} showAlbum />}
                     </For>
                     <Show when={filter() === 'All' && data().tracks.length > 5}>

@@ -1,3 +1,4 @@
+import { opticalGlass } from '@/lib/opticalGlass';
 import { createEffect, createSignal, onCleanup, onMount, Show, type JSX } from 'solid-js';
 import { ChevronLeft, ChevronRight } from './symbols/SfIcons';
 import { appearance } from '@/store/appearance';
@@ -87,6 +88,7 @@ export function ShelfRail(props: Props) {
       </div>
       <Show when={hasOverflow()}>
         <button
+          use:opticalGlass="control"
           class="pc-edge-arrow pc-icon pc-control-glass"
           type="button"
           data-direction="previous"
@@ -97,6 +99,7 @@ export function ShelfRail(props: Props) {
           <ChevronLeft size={21} />
         </button>
         <button
+          use:opticalGlass="control"
           class="pc-edge-arrow pc-icon pc-control-glass"
           type="button"
           data-direction="next"

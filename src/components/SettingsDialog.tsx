@@ -1,22 +1,19 @@
+import { GlassSwitch } from './GlassSwitch';
+import { opticalGlass } from '@/lib/opticalGlass';
 import { A } from '@solidjs/router';
 import { For } from 'solid-js';
 import { appearance } from '@/store/appearance';
 import { playerStore } from '@/store/player';
 import { Settings } from './symbols/SfIcons';
-function PreferenceToggle(props: { label: string; checked: () => boolean; change: (v: boolean) => void }) {
+function PreferenceToggle(props: {
+  label: string;
+  checked: () => boolean;
+  change: (v: boolean) => void;
+}) {
   return (
     <label class="glass-setting-row">
       {props.label}
-      <button
-        type="button"
-        role="switch"
-        aria-label={props.label}
-        aria-checked={props.checked()}
-        class="glass-switch"
-        onClick={() => props.change(!props.checked())}
-      >
-        <span />
-      </button>
+      <GlassSwitch label={props.label} checked={props.checked()} onChange={props.change} />
     </label>
   );
 }
@@ -35,6 +32,7 @@ export function SettingsDialog() {
       </button>
       <dialog
         ref={dialog}
+        use:opticalGlass="reading"
         class="pc-settings-dialog pc-reading-glass"
         aria-labelledby="settings-title"
         onClick={(e) => {
@@ -44,30 +42,48 @@ export function SettingsDialog() {
         <h2 id="settings-title">Settings</h2>
         <div class="pc-preferences">
           <h3>Appearance</h3>
-          <PreferenceToggle label="Light mode" checked={appearance.light} change={appearance.setLight} />
-          <PreferenceToggle label="Reduce motion" checked={appearance.still} change={appearance.setStill} />
+          <div class="pc-pref-group">
+            <PreferenceToggle
+              label="Light mode"
+              checked={appearance.light}
+              change={appearance.setLight}
+            />
+            <PreferenceToggle
+              label="Reduce motion"
+              checked={appearance.still}
+              change={appearance.setStill}
+            />
+          </div>
           <h3>Playback</h3>
-          <PreferenceToggle label="AutoPlay" checked={playerStore.autoplay} change={playerStore.setAutoplay} />
-          <label class="glass-setting-row">
-            Sleep timer
-            <select
-              aria-label="Sleep timer"
-              value={playerStore.sleepMinutes()}
-              onChange={(e) => playerStore.setSleepTimer(Number(e.currentTarget.value))}
-            >
-              <option value={0}>Off</option>
-              <For each={[15, 30, 45, 60]}>{(n) => <option value={n}>{n} minutes</option>}</For>
-            </select>
-          </label>
+          <div class="pc-pref-group">
+            <PreferenceToggle
+              label="AutoPlay"
+              checked={playerStore.autoplay}
+              change={playerStore.setAutoplay}
+            />
+            <label class="glass-setting-row">
+              Sleep timer
+              <select
+                aria-label="Sleep timer"
+                value={playerStore.sleepMinutes()}
+                onChange={(e) => playerStore.setSleepTimer(Number(e.currentTarget.value))}
+              >
+                <option value={0}>Off</option>
+                <For each={[15, 30, 45, 60]}>{(n) => <option value={n}>{n} minutes</option>}</For>
+              </select>
+            </label>
+          </div>
           <h3>Accessibility</h3>
-          <PreferenceToggle
-            label="Reduce transparency"
-            checked={appearance.opaque}
-            change={appearance.setOpaque}
-          />
-          <A class="glass-setting-row" href="/settings" onClick={() => dialog.close()}>
-            Cache and history
-          </A>
+          <div class="pc-pref-group">
+            <PreferenceToggle
+              label="Reduce transparency"
+              checked={appearance.opaque}
+              change={appearance.setOpaque}
+            />
+            <A class="glass-setting-row" href="/settings" onClick={() => dialog.close()}>
+              Cache and history
+            </A>
+          </div>
         </div>
         <footer>
           <button class="pc-done" onClick={() => dialog.close()}>
