@@ -95,3 +95,14 @@ test('distinct small blue and violet marks spread beyond their edges on a red sl
   assert.ok(violet[2] > violet[1] + 0.12 && violet[0] > violet[1] + 0.07);
   assert.ok(red[0] > red[2] + 0.25);
 });
+
+test('ambient lighting compresses the tonal range while keeping muted colors distinct', () => {
+  const sample = (rgb) => at(spatialField(artwork(() => rgb)), 32, 32);
+  const [shadow] = sample([0, 0, 0]);
+  const [white] = sample([255, 255, 255]);
+  const [gray] = sample([125, 125, 125]);
+  assert.ok(shadow > 0 && white - shadow < 0.75);
+  assert.ok(gray > 0.33 && gray < 0.42);
+  const [r, g, b] = sample([128, 96, 150]);
+  assert.ok(b > r && r > g && b - g > (150 - 96) / 255);
+});

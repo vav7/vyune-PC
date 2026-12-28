@@ -22,6 +22,15 @@ function diffuse(src: Float32Array, dst: Float32Array, radius: number, stride: n
   }
 }
 
+// Grade luminance separately from color so vivid covers keep their hues as highlights dim.
+// Apply once to the floating-point field, before either renderer quantizes it.
+function ambientChannel(luma: number, chroma: number) {
+  const value = 0.012 + 0.8 * luma + 1.14 * chroma;
+  if (value < 0.045) return 0.045 * Math.exp((value - 0.045) / 0.045);
+  if (value > 0.84) return 1 - 0.16 * Math.exp((0.84 - value) / 0.16);
+  return value;
+}
+
 // A quiet neutral scene when no artwork is available. All pages use the same pipeline.
 export function idleField(): Float32Array {
   const field = new Float32Array(N * N * 4);
@@ -32,15 +41,15 @@ export function idleField(): Float32Array {
       const cool = Math.exp(-6 * ((u - 0.18) ** 2 + (v - 0.32) ** 2));
       const silver = Math.exp(-7 * ((u - 0.82) ** 2 + (v - 0.74) ** 2));
       const warm = Math.exp(-8 * ((u - 0.2) ** 2 + (v - 0.94) ** 2));
-      field.set(
-        [
-          0.065 + 0.12 * cool + 0.25 * silver + 0.15 * warm,
-          0.067 + 0.22 * cool + 0.29 * silver + 0.1 * warm,
-          0.078 + 0.29 * cool + 0.3 * silver + 0.09 * warm,
-          1,
-        ],
-        (y * N + x) * 4,
-      );
+      const r = 0.065 + 0.12 * cool + 0.25 * silver + 0.15 * warm;
+      const g = 0.067 + 0.22 * cool + 0.29 * silver + 0.1 * warm;
+      const b = 0.078 + 0.29 * cool + 0.3 * silver + 0.09 * warm;
+      const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      const i = (y * N + x) * 4;
+      field[i] = ambientChannel(luma, r - luma);
+      field[i + 1] = ambientChannel(luma, g - luma);
+      field[i + 2] = ambientChannel(luma, b - luma);
+      field[i + 3] = 1;
     }
   return field;
 }
@@ -86,14 +95,9 @@ export function spatialField(data: Uint8ClampedArray): Float32Array {
       const low = Math.exp(-6 * ((u - 0.82) ** 2 + (v - 0.79) ** 2));
       const exposure = 0.72 + 0.18 * top + 0.19 * low;
       const mid = 0.025 + exposure * (0.9 * luma + 0.1 * Math.sqrt(Math.max(0, luma)));
+      const saturation = 1.02 + 0.12 * top + 0.1 * low;
       for (let c = 0; c < 3; c++) {
-        const value = mid + (rgb[c] - luma) * (1.02 + 0.12 * top + 0.1 * low);
-        field[i + c] =
-          value > 0.88
-            ? 1 - 0.12 * Math.exp((0.88 - value) / 0.12)
-            : value < 0.035
-              ? 0.035 * Math.exp((value - 0.035) / 0.035)
-              : value;
+        field[i + c] = ambientChannel(mid, (rgb[c] - luma) * saturation);
       }
       field[i + 3] = 1;
     }
